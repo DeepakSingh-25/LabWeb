@@ -1,0 +1,184 @@
+<div [attr.inert]="formOpen ? '' : null">
+  <app-breadcrumb title="Test Parameters" section="Test Management" subtitle="What each test measures, with its unit and critical limits.">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="addParameter()">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> Add parameter
+    </button>
+  </app-breadcrumb>
+
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search parameter, test or unit"
+      aria-label="Search parameters" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <app-lookup kind="tests" label="Test" none="All tests" [includeInactive]="true" (itemChange)="filterTest = $event" [(ngModel)]="testFilter" (ngModelChange)="filtersChanged()"
+      (missing)="testFilter = ''; filtersChanged()"></app-lookup>
+    <select class="form-select lims-select" aria-label="Status" [(ngModel)]="statusFilter" (ngModelChange)="filtersChanged()">
+      <option value="">All statuses</option>
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+    </select>
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'parameter' : 'parameters' }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+
+  <app-list-state nouns="parameters" icon="fa-solid fa-sliders" [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed && !emptyTest" [count]="items.length"
+    [emptyTitle]="emptyTest ? emptyTest.name + ' has no parameters yet' : ''"
+    [emptyText]="canManage ? 'Add what the test measures, for example Hemoglobin in g/dL.' : 'Your lab owner can add them.'" (retry)="load()" (clear)="clearFilters()">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary" (click)="addParameter()">Add parameter</button>
+    <a *ngIf="canManage && !emptyTest" class="btn btn-lims-outline ms-2" routerLink="/tests/master">Go to Test Master</a>
+  </app-list-state>
+
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-parameter>
+    <span class="actions" *ngIf="canManage">
+      <button type="button" title="Edit" [attr.aria-label]="'Edit ' + parameter.name + ' of ' + parameter.testName" (click)="openForm(parameter)">
+        <i class="fa-solid fa-pen" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="delete" title="Delete" [attr.aria-label]="'Delete ' + parameter.name + ' of ' + parameter.testName" (click)="askDelete(parameter)">
+        <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+      </button>
+    </span>
+  </ng-template>
+  <ng-container *ngIf="!layout.isList()">
+    <section class="group" *ngFor="let group of groups; trackBy: trackGroup" [attr.aria-labelledby]="'group-' + group.first.testId">
+      <header class="group-head">
+        <span class="tile-icon" [style.background-color]="group.look.color">
+          <i class="fa-solid" [ngClass]="group.look.icon" aria-hidden="true"></i>
+        </span>
+        <div class="tile-text">
+          <h2 [id]="'group-' + group.first.testId">{{ group.first.testName }}</h2>
+          <span class="code">{{ group.first.testCode }}{{ group.first.testIsActive ? '' : ' · Inactive test' }}</span>
+        </div>
+        <button *ngIf="canManage" type="button" class="btn btn-lims-outline group-add"
+          [attr.aria-label]="'Add parameter to ' + group.first.testName" (click)="addParameter(group.first.testId)">
+          <i class="fa-solid fa-plus" aria-hidden="true"></i> Add
+        </button>
+      </header>
+
+      <ul class="tiles">
+        <li class="tile" *ngFor="let parameter of group.parameters; trackBy: trackById">
+          <div class="tile-text is-full">
+            <h3>{{ parameter.name }}</h3>
+            <span class="code">{{ parameter.unit || 'No unit' }}</span>
+          </div>
+          <ul class="facts">
+            <li *ngIf="parameter.criticalLow !== null">
+              <i class="fa-solid fa-arrow-down critical" aria-hidden="true"></i><span>Critical below <strong>{{ limitText(parameter.criticalLow) }}</strong></span>
+            </li>
+            <li *ngIf="parameter.criticalHigh !== null">
+              <i class="fa-solid fa-arrow-up critical" aria-hidden="true"></i><span>Critical above <strong>{{ limitText(parameter.criticalHigh) }}</strong></span>
+            </li>
+            <li *ngIf="parameter.criticalLow === null && parameter.criticalHigh === null">
+              <i class="fa-solid fa-minus" aria-hidden="true"></i><span>No critical limits</span>
+            </li>
+            <li>
+              <i class="fa-solid fa-ruler-horizontal" aria-hidden="true"></i>
+              <a class="fact-link" routerLink="/tests/reference-ranges" [queryParams]="{ parameter: parameter.id }">
+                {{ parameter.rangeCount }} normal {{ parameter.rangeCount === 1 ? 'range' : 'ranges' }}
+              </a>
+            </li>
+          </ul>
+          <div class="tile-foot">
+            <span class="lims-badge" [ngClass]="parameter.isActive ? 'lims-tone-success' : 'inactive'">{{ parameter.isActive ? 'Active' : 'Inactive' }}</span>
+            <ng-container *ngTemplateOutlet="actions; context: { $implicit: parameter }"></ng-container>
+          </div>
+        </li>
+      </ul>
+    </section>
+  </ng-container>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Test parameters">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Parameter</th><th scope="col">Unit</th><th scope="col">Test</th><th scope="col" class="num">Critical below</th><th scope="col" class="num">Critical above</th><th scope="col" class="num">Normal ranges</th><th scope="col">Status</th><th scope="col" *ngIf="canManage">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let parameter of items; trackBy: trackById">
+            <td><strong>{{ parameter.name }}</strong></td>
+            <td>{{ parameter.unit || '–' }}</td>
+            <td>{{ parameter.testName }}<small>{{ parameter.testCode }}{{ parameter.testIsActive ? '' : ' · Inactive test' }}</small></td>
+            <td class="num">{{ parameter.criticalLow === null ? '–' : limitText(parameter.criticalLow) }}</td>
+            <td class="num">{{ parameter.criticalHigh === null ? '–' : limitText(parameter.criticalHigh) }}</td>
+            <td class="num"><a class="fact-link" routerLink="/tests/reference-ranges" [queryParams]="{ parameter: parameter.id }" [attr.aria-label]="parameter.rangeCount + ' normal ranges of ' + parameter.name">{{ parameter.rangeCount }}</a></td>
+            <td><app-status [status]="parameter.isActive ? 'Active' : 'Inactive'"></app-status></td>
+            <td *ngIf="canManage"><ng-container *ngTemplateOutlet="actions; context: { $implicit: parameter }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+
+<div class="lims-overlay-backdrop" *ngIf="formOpen" (click)="onBackdrop()"></div>
+<div class="lims-modal-shell" *ngIf="formOpen">
+  <div class="lims-modal-dialog form-box" role="dialog" aria-modal="true" aria-labelledby="parameter-form-title">
+    <div class="lims-drawer-header">
+      <div class="lims-drawer-header-left">
+        <span class="lims-drawer-icon"><i class="fa-solid fa-sliders" aria-hidden="true"></i></span>
+        <div class="lims-drawer-header-text">
+          <h2 id="parameter-form-title" class="lims-drawer-title">{{ editing ? 'Edit parameter' : 'Add parameter' }}</h2>
+          <p class="lims-drawer-subtitle">{{ editing ? editing.name : 'One value that a test measures.' }}</p>
+        </div>
+      </div>
+      <button type="button" class="lims-drawer-close" (click)="closeForm()" aria-label="Close">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="lims-drawer-body">
+      <form id="parameter-form" class="row g-3" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+        <div class="col-12">
+          <label class="lims-form-label" for="parameter-test">Test <span class="needed" aria-hidden="true">*</span></label>
+          <app-lookup #firstField inputId="parameter-test" label="Test" kind="tests" placeholder="Select" [knownName]="editing?.testName ?? null" formControlName="testId"
+            emptyText="There are no active tests yet. Add one in Test Master first." describedBy="parameter-test-error" [invalid]="!!errorFor('testId')"></app-lookup>
+          <span id="parameter-test-error" class="lims-form-error" aria-live="polite">{{ errorFor('testId') }}</span>
+        </div>
+        <div class="col-md-8">
+          <label class="lims-form-label" for="parameter-name">Parameter name <span class="needed" aria-hidden="true">*</span></label>
+          <input #nameField id="parameter-name" type="text" class="form-control lims-input" placeholder="Hemoglobin" formControlName="name"
+            aria-required="true" aria-describedby="parameter-name-error" [attr.aria-invalid]="!!errorFor('name')">
+          <span id="parameter-name-error" class="lims-form-error" aria-live="polite">{{ errorFor('name') }}</span>
+        </div>
+        <div class="col-md-4">
+          <label class="lims-form-label" for="parameter-unit">Unit (optional)</label>
+          <input id="parameter-unit" type="text" class="form-control lims-input" placeholder="g/dL" formControlName="unit" list="parameter-units"
+            aria-describedby="parameter-unit-error" [attr.aria-invalid]="!!errorFor('unit')">
+          <datalist id="parameter-units"><option *ngFor="let unit of units" [value]="unit"></option></datalist>
+          <span id="parameter-unit-error" class="lims-form-error" aria-live="polite">{{ errorFor('unit') }}</span>
+        </div>
+        <div class="col-6 col-md-4">
+          <label class="lims-form-label" for="parameter-low">Critical low</label>
+          <input id="parameter-low" type="text" class="form-control lims-input" placeholder="7" formControlName="criticalLow"
+            aria-describedby="parameter-low-error parameter-limits-hint" [attr.aria-invalid]="!!errorFor('criticalLow')">
+          <span id="parameter-low-error" class="lims-form-error" aria-live="polite">{{ errorFor('criticalLow') }}</span>
+        </div>
+        <div class="col-6 col-md-4">
+          <label class="lims-form-label" for="parameter-high">Critical high</label>
+          <input id="parameter-high" type="text" class="form-control lims-input" placeholder="20" formControlName="criticalHigh"
+            aria-describedby="parameter-high-error parameter-limits-hint" [attr.aria-invalid]="!!errorFor('criticalHigh')">
+          <span id="parameter-high-error" class="lims-form-error" aria-live="polite">{{ errorFor('criticalHigh') }}</span>
+        </div>
+        <div class="col-md-4">
+          <label class="lims-form-label" for="parameter-status">Status</label>
+          <select id="parameter-status" class="form-select lims-select w-100" formControlName="isActive">
+            <option [ngValue]="true">Active</option>
+            <option [ngValue]="false">Inactive</option>
+          </select>
+        </div>
+        <div class="col-12 mt-2">
+          <span id="parameter-limits-hint" class="hint mt-0">A result beyond a critical limit needs the doctor's attention at once. Leave both empty if there are none.</span>
+        </div>
+      </form>
+    </div>
+
+    <div class="lims-drawer-footer">
+      <button type="button" class="btn btn-lims-outline" [disabled]="saving" (click)="closeForm()">{{ editing ? 'Cancel' : 'Close' }}</button>
+      <button *ngIf="!editing" type="button" class="btn btn-lims-outline" [disabled]="saving" (click)="save(true)">Save and add next</button>
+      <button type="submit" form="parameter-form" class="btn btn-lims-primary" [disabled]="saving">{{ saving ? 'Saving…' : 'Save' }}</button>
+    </div>
+  </div>
+</div>
+
+<app-confirm-dialog *ngIf="deleting" [title]="'Delete ' + deleting.name + '?'" [busy]="deleteBusy"
+  [message]="deleteMessage(deleting)"
+  confirmLabel="Delete parameter" (confirmed)="confirmDelete()" (cancelled)="deleting = null"></app-confirm-dialog>

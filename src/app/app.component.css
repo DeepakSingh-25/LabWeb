@@ -1,0 +1,24 @@
+/* Header host is sticky and takes its own 4.5rem (old theme), so no extra top margin here */
+.dashboard-body {
+  padding: 1rem;
+}
+
+/* The old theme adds 96px here on phones for a header that did not take up space; this one does */
+@media (max-width: 767px) {
+  .dashboard-body {
+    margin-top: 0;
+  }
+}
+
+.lab-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 899;
+}
+
+@media (min-width: 1200px) {
+  .lab-backdrop {
+    display: none;
+  }
+}

@@ -1,0 +1,97 @@
+<app-dialog [title]="booking ? 'Edit ' + booking.code : 'New booking'" icon="fa-solid fa-calendar-plus" [wide]="true" [busy]="saving"
+  [subtitle]="locked ? 'Work has started, so the patient and the tests stay as they are.' : 'Choose the patient and the tests, then take the payment.'"
+  (closed)="closed.emit()">
+  <form id="booking-form" class="row g-3" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+    <div class="col-12">
+      <app-patient-picker *ngIf="!patient" [needed]="true" [canAdd]="true" [error]="patientError" (chosen)="patient = $event"></app-patient-picker>
+      <ng-container *ngIf="patient">
+        <span class="lims-form-label">Patient</span>
+        <div class="chosen">
+          <div><strong>{{ patient.name }}</strong><small>{{ patient.code }} · {{ facts(patient) }} · {{ mobileText(patient.mobileNo) }}</small></div>
+          <button *ngIf="!locked" type="button" class="add-link" (click)="patient = null">Change</button>
+        </div>
+      </ng-container>
+    </div>
+
+    <div class="col-md-5">
+      <label class="lims-form-label" for="booking-doctor">Referred by</label>
+      <app-lookup inputId="booking-doctor" label="Referred by" kind="doctors" none="Self (no doctor)" [noneValue]="null" prefix="Dr. " [knownName]="booking?.doctorName ?? null" formControlName="doctorId"></app-lookup>
+    </div>
+    <div class="col-md-4">
+      <label class="lims-form-label" for="booking-date">Date <span class="needed" aria-hidden="true">*</span></label>
+      <input id="booking-date" type="date" class="form-control lims-input" formControlName="bookingDate" aria-describedby="booking-date-error">
+      <span id="booking-date-error" class="lims-form-error" aria-live="polite">{{ dateError }}</span>
+    </div>
+    <div class="col-md-3">
+      <label class="lims-form-label" for="booking-mode">Sample</label>
+      <select id="booking-mode" class="form-select lims-select w-100" formControlName="isHomeCollection">
+        <option [ngValue]="false">At the lab</option>
+        <option [ngValue]="true">Home visit</option>
+      </select>
+    </div>
+
+    <div class="col-12" role="group" aria-labelledby="booking-items-label" aria-describedby="booking-items-error">
+      <div class="picker-head">
+        <span id="booking-items-label" class="lims-form-label">Tests and packages <span class="needed" aria-hidden="true">*</span></span>
+        <span class="picker-count" role="status">{{ chosen.length }} selected</span>
+      </div>
+      <app-lookup-picker *ngIf="!locked" [kinds]="kinds" [chosen]="chosen" [known]="booked" [note]="note" placeholder="Find a test or package"
+        emptyText="There are no active tests yet. Your lab owner can add them in Test Master." (toggled)="toggle($event)"></app-lookup-picker>
+      <ul class="picker-list" *ngIf="locked">
+        <li *ngFor="let item of chosen; trackBy: trackById">
+          <div class="picker-row is-off"><i class="fa-solid fa-check" aria-hidden="true"></i><span>{{ item.name }} <small>{{ item.code }}</small></span><span class="picker-price">{{ rupees(item.price ?? 0) }}</span></div>
+        </li>
+      </ul>
+      <span id="booking-items-error" class="lims-form-error" aria-live="polite">{{ itemsError }}</span>
+    </div>
+
+    <div class="col-md-6 d-grid gap-3 align-content-start">
+      <div>
+        <label class="lims-form-label" for="booking-discount">Discount (₹)</label>
+        <input id="booking-discount" type="text" inputmode="decimal" class="form-control lims-input" placeholder="0" formControlName="discount"
+          aria-describedby="booking-discount-error" [attr.aria-invalid]="!!discountError">
+        <span id="booking-discount-error" class="lims-form-error" aria-live="polite">{{ discountError }}</span>
+      </div>
+      <ng-container *ngIf="!booking">
+        <div>
+          <div class="picker-head">
+            <label class="lims-form-label" for="booking-paid">Paid now (₹)</label>
+            <button type="button" class="add-link" [disabled]="!net" (click)="payAll()">Full amount</button>
+          </div>
+          <input id="booking-paid" type="text" inputmode="decimal" class="form-control lims-input" placeholder="0" formControlName="paidNow"
+            aria-describedby="booking-paid-error" [attr.aria-invalid]="!!paidError">
+          <span id="booking-paid-error" class="lims-form-error" aria-live="polite">{{ paidError }}</span>
+        </div>
+        <div class="joined">
+          <div>
+            <label class="lims-form-label" for="booking-method">Method</label>
+            <select id="booking-method" class="form-select lims-select w-100" formControlName="paymentMethod">
+              <option *ngFor="let method of methods" [value]="method">{{ method }}</option>
+            </select>
+          </div>
+          <div>
+            <label class="lims-form-label" for="booking-reference">Reference</label>
+            <input id="booking-reference" type="text" maxlength="100" class="form-control lims-input" placeholder="Optional" formControlName="paymentReference">
+          </div>
+        </div>
+      </ng-container>
+    </div>
+    <div class="col-md-6">
+      <dl class="sum" aria-live="polite">
+        <div><dt>Total</dt><dd>{{ rupees(gross) }}</dd></div>
+        <div *ngIf="discount"><dt>Discount</dt><dd>−{{ rupees(discount) }}</dd></div>
+        <div *ngIf="taxPercent"><dt>Tax ({{ taxPercent }}%)</dt><dd>{{ rupees(tax) }}</dd></div>
+        <div class="is-total"><dt>To pay</dt><dd>{{ rupees(net) }}</dd></div>
+        <div *ngIf="alreadyPaid"><dt>Paid so far</dt><dd>{{ rupees(alreadyPaid) }}</dd></div>
+        <div><dt>Still due</dt><dd>{{ rupees(due) }}</dd></div>
+      </dl>
+      <p *ngIf="taxFailed" class="picker-note" role="alert">The tax rate could not be loaded. <button type="button" class="add-link" (click)="loadTax()">Try again</button></p>
+    </div>
+    <div class="col-12">
+      <label class="lims-form-label" for="booking-notes">Notes (optional)</label>
+      <textarea id="booking-notes" rows="2" maxlength="500" class="form-control lims-input" formControlName="notes"></textarea>
+    </div>
+  </form>
+  <button footer type="button" class="btn btn-lims-outline" [disabled]="saving" (click)="closed.emit()">Cancel</button>
+  <button footer type="submit" form="booking-form" class="btn btn-lims-primary" [disabled]="saving">{{ saving ? 'Saving…' : booking ? 'Save changes' : 'Save booking' }}</button>
+</app-dialog>

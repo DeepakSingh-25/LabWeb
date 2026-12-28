@@ -1,0 +1,62 @@
+<div [attr.inert]="dialog ? '' : null">
+  <app-breadcrumb title="Stock Management" section="Inventory Management" subtitle="Everything that came in or went out, newest first.">
+    <button type="button" class="btn btn-lims-outline d-inline-flex align-items-center gap-2" (click)="start('out')"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Stock out</button>
+    <button type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="start('in')"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Stock in</button>
+  </app-breadcrumb>
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search item, code or batch" maxlength="100" aria-label="Search stock movements" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <select class="form-select lims-select" aria-label="Direction" [(ngModel)]="isOutFilter" (ngModelChange)="filtersChanged()"><option [ngValue]="null">In and out</option><option [ngValue]="false">Only in</option><option [ngValue]="true">Only out</option></select>
+    <label class="date-label">From <input type="date" class="form-control lims-input" [(ngModel)]="from" (ngModelChange)="filtersChanged()"></label>
+    <label class="date-label">To <input type="date" class="form-control lims-input" [(ngModel)]="to" (ngModelChange)="filtersChanged()"></label>
+    <span class="count" role="status"><ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'entry' : 'entries' }}</ng-container><ng-container *ngIf="loading && items.length">Loading…</ng-container></span>
+  </div>
+  <app-list-state nouns="stock entries" icon="fa-solid fa-warehouse" emptyText="Add an item first, then record what comes in and goes out."
+    [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length" (retry)="load()" (clear)="clearFilters()"></app-list-state>
+  <div class="lims-card table-card" *ngIf="items.length">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Stock movements">
+      <table class="lims-table">
+        <thead><tr><th>Date</th><th>Item</th><th>Batch</th><th class="num">Quantity</th><th class="num">Unit cost</th><th>Reason or note</th><th>By</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let move of items; trackBy: trackById">
+            <td class="text-nowrap">{{ move.movedOn | date: 'd MMM y' }}</td>
+            <td>{{ move.itemName }}<div class="muted">{{ move.itemCode }}</div></td>
+            <td>{{ move.batchNumber }}<div class="muted" *ngIf="move.expiryDate">Expires {{ move.expiryDate | date: 'd MMM y' }}</div></td>
+            <td class="num"><strong>{{ move.isOut ? '−' : '+' }}{{ quantityText(move.quantity) }}</strong> {{ move.unit }}</td>
+            <td class="num">{{ move.unitCost === null ? '–' : rupees(move.unitCost) }}</td>
+            <td>{{ move.purchaseCode ? 'From ' + move.purchaseCode : move.note || '–' }}</td>
+            <td>{{ move.updatedBy }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+<app-dialog *ngIf="dialog" [title]="isOut ? 'Stock out' : 'Stock in'" [subtitle]="isOut ? 'What was used, thrown away or sent back.' : 'Goods that came without a purchase order.'" [icon]="isOut ? 'fa-solid fa-arrow-up' : 'fa-solid fa-arrow-down'" [busy]="busy" (closed)="close()">
+  <form id="stock-form" class="row g-3" (ngSubmit)="save()" autocomplete="off">
+    <div class="col-12">
+      <label class="lims-form-label" for="stock-item">Item</label>
+      <app-lookup inputId="stock-item" name="item" label="Item" kind="inventory-items" placeholder="Choose an item" [includeInactive]="isOut" [detail]="inStore" [showDetail]="true"
+        emptyText="There are no active items. Add one under Items first." [(ngModel)]="entry.itemId" (itemChange)="itemChosen($event)"></app-lookup>
+    </div>
+    <div class="col-12" *ngIf="isOut">
+      <label class="lims-form-label" for="stock-batch">Batch</label>
+      <app-lookup inputId="stock-batch" name="batch" label="Batch" kind="stock-batches" placeholder="Choose a batch" [parentId]="entry.itemId" [disabled]="!item" [detail]="leftOf" [showDetail]="true"
+        emptyText="Nothing of this item is in store." [(ngModel)]="entry.batchId" (itemChange)="batch = $event"></app-lookup>
+    </div>
+    <ng-container *ngIf="!isOut">
+      <div class="col-md-6"><label class="lims-form-label" for="stock-number">Batch number</label><input id="stock-number" name="number" type="text" maxlength="50" class="form-control lims-input" [(ngModel)]="entry.batchNumber"></div>
+      <div class="col-md-6"><label class="lims-form-label" for="stock-expiry">Expires on (optional)</label><input id="stock-expiry" name="expiry" type="date" class="form-control lims-input" [(ngModel)]="entry.expiryDate"></div>
+    </ng-container>
+    <div class="col-md-6"><label class="lims-form-label" for="stock-quantity">Quantity{{ unit ? ' (' + unit + ')' : '' }}</label><input id="stock-quantity" name="quantity" type="text" inputmode="decimal" class="form-control lims-input" [(ngModel)]="entry.quantity"></div>
+    <div class="col-md-6"><label class="lims-form-label" for="stock-date">Date</label><input id="stock-date" name="date" type="date" [max]="today" class="form-control lims-input" [(ngModel)]="entry.movedOn"></div>
+    <ng-container *ngIf="!isOut">
+      <div class="col-md-6"><label class="lims-form-label" for="stock-cost">Unit cost ₹ (optional)</label><input id="stock-cost" name="cost" type="text" inputmode="decimal" class="form-control lims-input" [(ngModel)]="entry.unitCost"></div>
+      <div class="col-md-6"><label class="lims-form-label" for="stock-note">Note (optional)</label><input id="stock-note" name="note" type="text" maxlength="200" class="form-control lims-input" [(ngModel)]="entry.note"></div>
+    </ng-container>
+    <div class="col-12" *ngIf="isOut"><label class="lims-form-label" for="stock-reason">Reason</label><select id="stock-reason" name="reason" class="form-select lims-select w-100" [(ngModel)]="entry.reason"><option *ngFor="let reason of reasons" [value]="reason">{{ reason }}</option></select></div>
+    <span class="lims-form-error col-12" role="alert">{{ submitted ? problem : '' }}</span>
+  </form>
+  <button footer type="button" class="btn btn-lims-outline" [disabled]="busy" (click)="close()">Cancel</button>
+  <button footer type="submit" form="stock-form" class="btn btn-lims-primary" [disabled]="busy">{{ busy ? 'Saving…' : 'Save' }}</button>
+</app-dialog>

@@ -1,0 +1,136 @@
+<div [attr.inert]="formOpen ? '' : null">
+  <app-breadcrumb title="Test Categories" section="Test Management" subtitle="The departments your tests are grouped under.">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="openForm()">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> Add category
+    </button>
+  </app-breadcrumb>
+
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search code, name or description"
+      aria-label="Search categories" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <select class="form-select lims-select" aria-label="Status" [(ngModel)]="statusFilter" (ngModelChange)="filtersChanged()">
+      <option value="">All statuses</option>
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+    </select>
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'category' : 'categories' }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+
+  <app-list-state nouns="categories" icon="fa-solid fa-layer-group" [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length"
+    [emptyText]="canManage ? 'Add the first one, for example Hematology. Tests are added under a category.' : 'Your lab owner can add them.'" (retry)="load()" (clear)="clearFilters()">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary" (click)="openForm()">Add category</button>
+  </app-list-state>
+
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-category>
+    <span class="actions" *ngIf="canManage">
+      <button type="button" title="Edit" [attr.aria-label]="'Edit ' + category.name" (click)="openForm(category)">
+        <i class="fa-solid fa-pen" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="delete" title="Delete" [attr.aria-label]="'Delete ' + category.name" (click)="askDelete(category)">
+        <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+      </button>
+    </span>
+  </ng-template>
+  <ul class="tiles" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let category of items" [class.is-inactive]="!category.isActive">
+      <span class="tile-icon" [style.background-color]="look(category).color">
+        <i class="fa-solid" [ngClass]="look(category).icon" aria-hidden="true"></i>
+      </span>
+      <div class="tile-text">
+        <h2>{{ category.name }}</h2>
+        <span class="code">{{ category.code }}</span>
+        <a class="tests-link" routerLink="/tests/master" [queryParams]="{ category: category.id }">
+          {{ category.testCount }} {{ category.testCount === 1 ? 'test' : 'tests' }}
+        </a>
+      </div>
+      <p class="description" [title]="category.description ?? ''">{{ category.description || 'No description' }}</p>
+      <div class="tile-foot">
+        <span class="lims-badge" [ngClass]="category.isActive ? 'lims-tone-success' : 'inactive'">
+          {{ category.isActive ? 'Active' : 'Inactive' }}
+        </span>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: category }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Test categories">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Category</th><th scope="col">Code</th><th scope="col">Description</th><th scope="col" class="num">Tests</th><th scope="col">Status</th><th scope="col" *ngIf="canManage">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let category of items">
+            <td><strong>{{ category.name }}</strong></td>
+            <td class="text-nowrap">{{ category.code }}</td>
+            <td><span class="clamp" [title]="category.description ?? ''">{{ category.description || '–' }}</span></td>
+            <td class="num"><a class="fact-link" routerLink="/tests/master" [queryParams]="{ category: category.id }" [attr.aria-label]="category.testCount + ' tests in ' + category.name">{{ category.testCount }}</a></td>
+            <td><app-status [status]="category.isActive ? 'Active' : 'Inactive'"></app-status></td>
+            <td *ngIf="canManage"><ng-container *ngTemplateOutlet="actions; context: { $implicit: category }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+
+<div class="lims-overlay-backdrop" *ngIf="formOpen" (click)="onBackdrop()"></div>
+<div class="lims-modal-shell" *ngIf="formOpen">
+  <div class="lims-modal-dialog form-box" role="dialog" aria-modal="true" aria-labelledby="category-form-title">
+    <div class="lims-drawer-header">
+      <div class="lims-drawer-header-left">
+        <span class="lims-drawer-icon"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></span>
+        <div class="lims-drawer-header-text">
+          <h2 id="category-form-title" class="lims-drawer-title">{{ editing ? 'Edit category' : 'Add category' }}</h2>
+          <p class="lims-drawer-subtitle">{{ editing ? editing.name : 'A department or group of tests.' }}</p>
+        </div>
+      </div>
+      <button type="button" class="lims-drawer-close" (click)="closeForm()" aria-label="Close">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="lims-drawer-body">
+      <form id="category-form" class="row g-3" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+        <div class="col-md-5">
+          <label class="lims-form-label" for="category-code">Category code <span class="needed" aria-hidden="true">*</span></label>
+          <input #firstField id="category-code" type="text" class="form-control lims-input code-input" placeholder="HEM" formControlName="code"
+            aria-required="true" aria-describedby="category-code-error" [attr.aria-invalid]="!!errorFor('code')">
+          <span id="category-code-error" class="lims-form-error" aria-live="polite">{{ errorFor('code') }}</span>
+        </div>
+        <div class="col-md-7">
+          <label class="lims-form-label" for="category-name">Category name <span class="needed" aria-hidden="true">*</span></label>
+          <input id="category-name" type="text" class="form-control lims-input" placeholder="Hematology" formControlName="name"
+            aria-required="true" aria-describedby="category-name-error" [attr.aria-invalid]="!!errorFor('name')">
+          <span id="category-name-error" class="lims-form-error" aria-live="polite">{{ errorFor('name') }}</span>
+        </div>
+        <div class="col-12">
+          <label class="lims-form-label" for="category-status">Status</label>
+          <select id="category-status" class="form-select lims-select w-100" formControlName="isActive" aria-describedby="category-status-hint">
+            <option [ngValue]="true">Active</option>
+            <option [ngValue]="false">Inactive</option>
+          </select>
+          <span id="category-status-hint" class="hint">Inactive categories stay in this list but aren't offered for new tests.</span>
+        </div>
+        <div class="col-12">
+          <label class="lims-form-label" for="category-description">Description (optional)</label>
+          <textarea id="category-description" rows="3" class="form-control lims-input" formControlName="description"
+            aria-describedby="category-description-error" [attr.aria-invalid]="!!errorFor('description')"></textarea>
+          <span id="category-description-error" class="lims-form-error" aria-live="polite">{{ errorFor('description') }}</span>
+        </div>
+      </form>
+    </div>
+
+    <div class="lims-drawer-footer">
+      <button type="button" class="btn btn-lims-outline" [disabled]="saving" (click)="closeForm()">Cancel</button>
+      <button type="submit" form="category-form" class="btn btn-lims-primary" [disabled]="saving">{{ saving ? 'Saving…' : 'Save category' }}</button>
+    </div>
+  </div>
+</div>
+
+<app-confirm-dialog *ngIf="deleting" [title]="'Delete ' + deleting.name + '?'" [busy]="deleteBusy"
+  message="It will be removed from the list for everyone in your lab. To only stop using it, set it to Inactive instead."
+  confirmLabel="Delete category" (confirmed)="confirmDelete()" (cancelled)="deleting = null"></app-confirm-dialog>

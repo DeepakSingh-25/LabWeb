@@ -1,0 +1,23 @@
+:host { display: block; min-width: 0; }
+.lims-select { display: block; width: 100%; height: 40px; text-align: left; }
+.lims-select span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lims-select.is-empty { color: var(--lims-text-muted); }
+
+/* In the browser's top layer, so no dialog cuts it off */
+.panel { position: fixed; inset: auto; margin: 0; padding: .5rem; border: 1px solid var(--lims-border); border-radius: 10px; background: var(--lims-surface); color: var(--lims-text); box-shadow: 0 12px 32px rgb(15 23 42 / .22); }
+/* The search box comes last in the page, as it is always there, but stands on top */
+.panel:popover-open { display: flex; flex-direction: column; gap: .4rem; }
+.panel input { order: -1; flex: none; height: 38px; }
+.options { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; overscroll-behavior: contain; }
+.options:empty { display: none; }
+.options li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .5rem .6rem; border-radius: 7px; font-size: .88rem; line-height: 1.35; cursor: pointer; overflow-wrap: anywhere; }
+.options li:hover { background: var(--lims-surface-alt); }
+.options li.is-active { background: var(--lims-primary-soft); }
+.options li[aria-selected='true'] { font-weight: 700; }
+.options small { display: block; color: var(--lims-text-muted); font-size: .77rem; font-weight: 500; }
+.options i { flex: none; color: var(--lims-primary); }
+.note { margin: 0; padding: .4rem .6rem; color: var(--lims-text-muted); font-size: .84rem; }
+.again { padding: 0; border: 0; background: none; color: var(--lims-primary); font-weight: 600; }
+.again:hover { text-decoration: underline; }
+:host-context([data-theme='dark']) .again, :host-context([data-theme='dark']) .options i { color: #93c5fd; }
+@media (max-width: 767px) { .options li { min-height: 44px; } }

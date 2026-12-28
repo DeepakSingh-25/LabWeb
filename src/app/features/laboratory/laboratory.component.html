@@ -1,0 +1,87 @@
+<div [attr.inert]="dialog ? '' : null">
+  <app-breadcrumb [title]="wording.title" section="Laboratory Management" [subtitle]="wording.subtitle"></app-breadcrumb>
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search test, patient, booking or sample" maxlength="100"
+      aria-label="Search tests" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'test' : 'tests' }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+  <app-list-state nouns="tests" icon="fa-solid fa-microscope" [emptyTitle]="wording.emptyTitle" [emptyText]="wording.empty"
+    [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length" (retry)="load()" (clear)="clearFilters()"></app-list-state>
+
+  <ng-template #badges let-order>
+    <span class="foot-left">
+      <app-status [status]="order.status"></app-status>
+      <app-status *ngIf="order.priority !== 'Normal'" [status]="order.priority"></app-status>
+      <span *ngIf="order.attempt > 1" class="lims-badge lims-tone-info">Retest {{ order.attempt - 1 }}</span>
+    </span>
+  </ng-template>
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-order>
+    <span class="main-actions">
+      <button *ngIf="stage === 'worklist'" type="button" class="btn btn-lims-outline" [attr.aria-label]="'Assign ' + order.testName + ' of ' + order.patient.name" (click)="assign(order)">Assign</button>
+      <button *ngIf="stage !== 'verification' && isForEntry(order)" type="button" class="btn btn-lims-primary" [attr.aria-label]="'Enter results of ' + order.testName + ' for ' + order.patient.name" (click)="open('entry', order)">{{ order.status === 'Draft' ? 'Continue' : 'Enter results' }}</button>
+      <button *ngIf="stage === 'verification' && canReview" type="button" class="btn btn-lims-primary" [attr.aria-label]="'Review ' + order.testName + ' of ' + order.patient.name" (click)="open('review', order)">Review</button>
+      <button *ngIf="stage === 'verification' && !canReview" type="button" class="btn btn-lims-outline" [attr.aria-label]="'View ' + order.testName + ' of ' + order.patient.name" (click)="open('review', order)">View</button>
+    </span>
+  </ng-template>
+  <ul class="tiles is-roomy" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let order of items; trackBy: trackById">
+      <span class="tile-icon" [style.background-color]="colorFor(order.testCode)"><i class="fa-solid fa-flask" aria-hidden="true"></i></span>
+      <div class="tile-text">
+        <h2>{{ order.testName }}</h2>
+        <span class="code">{{ order.code }}{{ order.sampleCode ? ' · ' + order.sampleCode : '' }}</span>
+      </div>
+      <ul class="facts">
+        <li><i class="fa-solid fa-hospital-user" aria-hidden="true"></i><span>{{ order.patient.name }}, {{ facts(order.patient) }}</span></li>
+        <li><i class="fa-solid fa-calendar-check" aria-hidden="true"></i><span>{{ order.bookingCode }} · {{ order.bookingDate | date: 'd MMM y' }}</span></li>
+        <li *ngIf="order.dueOn" [class.critical]="isOverdue(order)"><i class="fa-solid fa-clock" aria-hidden="true"></i><span>{{ isOverdue(order) ? 'Late, was due' : 'Due' }} {{ order.dueOn | date: 'd MMM, h:mm a' }}</span></li>
+        <li *ngIf="stage !== 'verification'"><i class="fa-solid fa-user" aria-hidden="true"></i><span>{{ order.technicianName || 'Not assigned' }}</span></li>
+        <li *ngIf="order.enteredBy"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>Entered by {{ order.enteredBy }}, {{ order.enteredOn | date: 'd MMM, h:mm a' }}</span></li>
+        <li *ngIf="order.isCritical" class="critical"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>Critical result</span></li>
+      </ul>
+      <div class="tile-foot">
+        <ng-container *ngTemplateOutlet="badges; context: { $implicit: order }"></ng-container>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: order }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Tests">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Test</th><th scope="col">Sample</th><th scope="col">Patient</th><th scope="col">Booking</th><th scope="col">Due</th><th scope="col" *ngIf="stage !== 'verification'">Technician</th><th scope="col" *ngIf="stage !== 'worklist'">Entered by</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let order of items; trackBy: trackById">
+            <td><strong>{{ order.testName }}</strong><small>{{ order.code }}</small></td>
+            <td class="text-nowrap">{{ order.sampleCode || '–' }}</td>
+            <td>{{ order.patient.name }}<small>{{ facts(order.patient) }}</small></td>
+            <td class="text-nowrap">{{ order.bookingCode }}<small>{{ order.bookingDate | date: 'd MMM y' }}</small></td>
+            <td class="text-nowrap"><span [class.due]="isOverdue(order)">{{ order.dueOn ? (order.dueOn | date: 'd MMM, h:mm a') : '–' }}</span><small class="due" *ngIf="isOverdue(order)">Late</small></td>
+            <td *ngIf="stage !== 'verification'">{{ order.technicianName || 'Not assigned' }}</td>
+            <td *ngIf="stage !== 'worklist'">{{ order.enteredBy || '–' }}<small *ngIf="order.enteredBy">{{ order.enteredOn | date: 'd MMM, h:mm a' }}</small></td>
+            <td><ng-container *ngTemplateOutlet="badges; context: { $implicit: order }"></ng-container><small class="due" *ngIf="order.isCritical">Critical result</small></td>
+            <td><ng-container *ngTemplateOutlet="actions; context: { $implicit: order }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+
+<app-result-entry *ngIf="dialog === 'entry' && current" [order]="current" (closed)="close()" (saved)="done($event)"></app-result-entry>
+<app-result-review *ngIf="dialog === 'review' && current" [order]="current" [readOnly]="!canReview" (closed)="close()" (saved)="done($event)"></app-result-review>
+
+<app-dialog *ngIf="dialog === 'assign' && current" [title]="current.testName" [subtitle]="current.patient.name + ' · ' + current.code" icon="fa-solid fa-user-gear" [busy]="busy" (closed)="close()">
+  <label class="lims-form-label" for="assign-person">Technician</label>
+  <app-lookup inputId="assign-person" label="Technician" kind="technicians" none="Not assigned" [noneValue]="null" [knownName]="current.technicianName" [(ngModel)]="technicianId"></app-lookup>
+  <label class="lims-form-label mt-3" for="assign-priority">Priority</label>
+  <select id="assign-priority" class="form-select lims-select w-100" [(ngModel)]="priority">
+    <option *ngFor="let option of priorities" [value]="option">{{ option === 'STAT' ? 'STAT (at once)' : option }}</option>
+  </select>
+  <button footer type="button" class="btn btn-lims-outline" [disabled]="busy" (click)="close()">Cancel</button>
+  <button footer type="button" class="btn btn-lims-primary" [disabled]="busy" (click)="saveAssignment()">{{ busy ? 'Saving…' : 'Save' }}</button>
+</app-dialog>

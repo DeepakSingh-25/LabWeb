@@ -1,0 +1,75 @@
+<div [attr.inert]="formOpen ? '' : null">
+  <app-breadcrumb title="Items" section="Inventory Management" subtitle="What the lab keeps in store, and when to buy more.">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="openForm()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add item</button>
+  </app-breadcrumb>
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search name or code" aria-label="Search items" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <select class="form-select lims-select" aria-label="Category" [(ngModel)]="category" (ngModelChange)="filtersChanged()"><option value="">All categories</option><option *ngFor="let name of categories" [value]="name">{{ name }}</option></select>
+    <select class="form-select lims-select" aria-label="Stock" [(ngModel)]="onlyLow" (ngModelChange)="filtersChanged()"><option [ngValue]="false">Any stock</option><option [ngValue]="true">Low or out of stock</option></select>
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'item' : 'items' }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+  <app-list-state nouns="items" icon="fa-solid fa-boxes-stacked" [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length"
+    emptyText="Add the first reagent, tube or kit you keep." (retry)="load()" (clear)="clearFilters()">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary" (click)="openForm()">Add item</button>
+  </app-list-state>
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-item>
+    <span class="actions" *ngIf="canManage">
+      <button type="button" title="Edit" [attr.aria-label]="'Edit ' + item.name" (click)="openForm(item)"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+      <button type="button" class="delete" title="Delete" [attr.aria-label]="'Delete ' + item.name" (click)="askDelete(item)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+    </span>
+  </ng-template>
+  <ul class="tiles" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let item of items; trackBy: trackById" [class.is-inactive]="!item.isActive">
+      <span class="tile-icon" [style.background-color]="colorFor(item.category)"><i class="fa-solid fa-cube" aria-hidden="true"></i></span>
+      <div class="tile-text"><h2>{{ item.name }}</h2><span class="code">{{ item.code }} · {{ item.category }}</span></div>
+      <ul class="facts"><li><i class="fa-solid fa-bell" aria-hidden="true"></i><span>Buy more at {{ quantityText(item.minStock) }} {{ item.unit }}</span></li></ul>
+      <div class="tile-foot">
+        <span class="foot-left"><span class="price">{{ quantityText(item.quantity) }} {{ item.unit }}</span><app-status [status]="item.isActive ? stockStatus(item) : 'Inactive'"></app-status></span>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: item }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Items">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Item</th><th scope="col">Code</th><th scope="col">Category</th><th scope="col" class="num">In stock</th><th scope="col" class="num">Buy more at</th><th scope="col">Status</th><th scope="col" *ngIf="canManage">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let item of items; trackBy: trackById">
+            <td><strong>{{ item.name }}</strong></td>
+            <td class="text-nowrap">{{ item.code }}</td>
+            <td>{{ item.category }}</td>
+            <td class="num"><strong>{{ quantityText(item.quantity) }}</strong> {{ item.unit }}</td>
+            <td class="num">{{ quantityText(item.minStock) }} {{ item.unit }}</td>
+            <td><app-status [status]="item.isActive ? stockStatus(item) : 'Inactive'"></app-status></td>
+            <td *ngIf="canManage"><ng-container *ngTemplateOutlet="actions; context: { $implicit: item }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+<app-dialog *ngIf="formOpen" [title]="editing ? 'Edit item' : 'Add item'" [subtitle]="editing ? editing.name : 'What it is and how much you want in store.'" icon="fa-solid fa-cube" [wide]="true" [busy]="saving" (closed)="closeForm()">
+  <form id="item-form" class="row g-3" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+    <app-field class="col-md-4" label="Item code" for="item-code" [needed]="true" [error]="errorFor('code')"><input id="item-code" type="text" class="form-control lims-input" placeholder="EDTA-3ML" formControlName="code" aria-required="true" aria-describedby="item-code-error" [attr.aria-invalid]="!!errorFor('code')"></app-field>
+    <app-field class="col-md-8" label="Item name" for="item-name" [needed]="true" [error]="errorFor('name')"><input id="item-name" type="text" class="form-control lims-input" placeholder="EDTA tube 3 ml" formControlName="name" aria-required="true" aria-describedby="item-name-error" [attr.aria-invalid]="!!errorFor('name')"></app-field>
+    <app-field class="col-md-4" label="Category" for="item-category"><select id="item-category" class="form-select lims-select w-100" formControlName="category"><option *ngFor="let name of categories" [value]="name">{{ name }}</option></select></app-field>
+    <app-field class="col-md-4" label="Unit" for="item-unit" [needed]="true" [error]="errorFor('unit')">
+      <input id="item-unit" type="text" list="item-units" class="form-control lims-input" placeholder="Piece" formControlName="unit" aria-required="true" aria-describedby="item-unit-error" [attr.aria-invalid]="!!errorFor('unit')">
+      <datalist id="item-units"><option *ngFor="let unit of units" [value]="unit"></option></datalist>
+    </app-field>
+    <app-field class="col-md-4" label="Minimum stock" for="item-min" [needed]="true" [error]="errorFor('minStock')"><input id="item-min" type="text" inputmode="decimal" class="form-control lims-input" placeholder="50" formControlName="minStock" aria-required="true" aria-describedby="item-min-error" [attr.aria-invalid]="!!errorFor('minStock')"></app-field>
+    <app-field *ngIf="!editing" class="col-md-6" label="Quantity in store now" for="item-opening" [optional]="true" [error]="errorFor('openingQuantity')"><input id="item-opening" type="text" inputmode="decimal" class="form-control lims-input" placeholder="0" formControlName="openingQuantity" aria-describedby="item-opening-error" [attr.aria-invalid]="!!errorFor('openingQuantity')"></app-field>
+    <app-field class="col-md-6" label="Status" for="item-status"><select id="item-status" class="form-select lims-select w-100" formControlName="isActive"><option [ngValue]="true">Active</option><option [ngValue]="false">Inactive</option></select></app-field>
+    <p *ngIf="editing" class="note-box col-12">There are {{ quantityText(editing.quantity) }} {{ editing.unit }} in store. Change that in Stock Management.</p>
+  </form>
+  <button footer type="button" class="btn btn-lims-outline" [disabled]="saving" (click)="closeForm()">Cancel</button>
+  <button footer type="submit" form="item-form" class="btn btn-lims-primary" [disabled]="saving">{{ saving ? 'Saving…' : 'Save item' }}</button>
+</app-dialog>
+<app-confirm-dialog *ngIf="deleting" [title]="'Delete ' + deleting.name + '?'" [busy]="deleteBusy" message="The item will be removed for everyone in your lab. If you only stopped buying it, set it to Inactive instead."
+  confirmLabel="Delete item" (confirmed)="confirmDelete()" (cancelled)="deleting = null"></app-confirm-dialog>

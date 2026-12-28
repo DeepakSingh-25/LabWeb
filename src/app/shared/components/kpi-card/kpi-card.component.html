@@ -1,0 +1,13 @@
+<div class="lims-kpi-card d-flex align-items-start justify-content-between gap-3"
+  [ngClass]="'kpi-tone-' + metric.tone">
+  <div class="min-w-0">
+    <p class="lims-kpi-label text-truncate">{{ metric.label }}</p>
+    <p class="lims-kpi-value">{{ metric.value }}</p>
+    <small *ngIf="metric.trendLabel" class="d-inline-block mt-1" style="color: var(--lims-text-muted); font-size: 0.72rem;">
+      {{ metric.trendLabel }}
+    </small>
+  </div>
+  <span class="lims-kpi-icon" [ngClass]="'lims-tone-' + metric.tone">
+    <i [class]="metric.icon"></i>
+  </span>
+</div>

@@ -1,0 +1,134 @@
+<app-breadcrumb title="Dashboard" section="" subtitle="Today's work, sample flow and revenue.">
+  <div *ngIf="apiEnabled" class="d-flex flex-wrap align-items-center gap-2">
+    <input type="date" class="form-control lims-input dash-filter" [(ngModel)]="fromDate" aria-label="From date">
+    <input type="date" class="form-control lims-input dash-filter" [(ngModel)]="toDate" aria-label="To date">
+    <button type="button" class="btn btn-lims-primary" [disabled]="loading" (click)="loadDashboard()">Apply</button>
+    <button type="button" class="btn btn-lims-outline" (click)="resetFilters()" title="Reset filters" aria-label="Reset filters">
+      <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+    </button>
+  </div>
+</app-breadcrumb>
+
+<div *ngIf="!apiEnabled" class="dash-notice" role="status">
+  <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+  <span><strong>Live data isn't connected yet.</strong> The charts show sample figures. Counts and lists stay empty until it is.</span>
+</div>
+<div *ngIf="loadFailed" class="dash-notice" role="alert">
+  <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+  <span><strong>Couldn't load the dashboard.</strong> Check your connection, then try again.</span>
+  <button type="button" class="btn btn-lims-outline" (click)="loadDashboard()">Try again</button>
+</div>
+
+<nav class="dash-actions" aria-label="Quick actions">
+  <!-- The page header carries this one on wider screens -->
+  <a *ngIf="canOpen('/bookings/list')" routerLink="/bookings/list" [queryParams]="{ action: 'new' }" class="d-md-none"><i class="fa-solid fa-calendar-plus" aria-hidden="true"></i>New booking</a>
+  <a *ngIf="canOpen('/patients/list')" routerLink="/patients/list" [queryParams]="{ action: 'new' }"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>Add patient</a>
+  <a *ngIf="canOpen('/samples/collection')" routerLink="/samples/collection"><i class="fa-solid fa-syringe" aria-hidden="true"></i>Collect sample</a>
+  <a *ngIf="canOpen('/laboratory/worklist')" routerLink="/laboratory/worklist"><i class="fa-solid fa-microscope" aria-hidden="true"></i>Open worklist</a>
+  <a *ngIf="canOpen('/reports/pending')" routerLink="/reports/pending"><i class="fa-solid fa-file-circle-check" aria-hidden="true"></i>Approve reports</a>
+</nav>
+
+<div class="dash-grid">
+  <!-- The four stages a sample moves through, in order -->
+  <section class="dash-card" aria-labelledby="flow-title">
+    <h2 id="flow-title">Sample to report</h2>
+    <ol class="dash-flow">
+      <li *ngFor="let step of flow">
+        <a [routerLink]="canOpen(step.route) ? step.route : null">
+          <span class="dash-figure" [class.is-empty]="step.value === noValue">{{ step.value }}</span>
+          <span class="dash-label">{{ step.label }}</span>
+          <span class="dash-note">{{ step.note }}</span>
+        </a>
+      </li>
+    </ol>
+  </section>
+
+  <section class="dash-card" aria-labelledby="today-title">
+    <h2 id="today-title">Today</h2>
+    <dl class="dash-today">
+      <div *ngFor="let stat of today">
+        <dt>{{ stat.label }}</dt>
+        <dd class="dash-figure" [class.is-empty]="stat.value === noValue">{{ stat.value }}</dd>
+      </div>
+    </dl>
+  </section>
+</div>
+
+<div class="dash-grid is-even">
+  <section class="dash-card" aria-labelledby="daily-title">
+    <div class="dash-head">
+      <div>
+        <h2 id="daily-title">Patients per day</h2>
+        <div class="dash-summary" *ngIf="dailySummary">{{ dailySummary }}</div>
+      </div>
+      <span class="dash-sample" *ngIf="usingPreviewCharts">Sample data</span>
+    </div>
+    <div class="dash-plot" #dailyPatientsChartEl [hidden]="!daily.values.length"></div>
+    <div class="dash-empty" *ngIf="!daily.values.length">{{ loadFailed ? notLoaded : 'No patients recorded for this period.' }}</div>
+    <ng-container *ngTemplateOutlet="numbers; context: { $implicit: daily, unit: 'Patients', format: plain }"></ng-container>
+  </section>
+
+  <section class="dash-card" aria-labelledby="booking-title">
+    <div class="dash-head">
+      <h2 id="booking-title">Booking status</h2>
+      <span class="dash-sample" *ngIf="usingPreviewCharts">Sample data</span>
+    </div>
+    <app-donut-chart *ngIf="bookingParts.length" [parts]="bookingParts"></app-donut-chart>
+    <div class="dash-empty" *ngIf="!bookingParts.length">{{ loadFailed ? notLoaded : 'No bookings for this period.' }}</div>
+  </section>
+
+  <section class="dash-card" aria-labelledby="revenue-title">
+    <div class="dash-head">
+      <div>
+        <h2 id="revenue-title">Monthly revenue</h2>
+        <div class="dash-summary" *ngIf="revenueSummary">{{ revenueSummary }}</div>
+      </div>
+      <span class="dash-sample" *ngIf="usingPreviewCharts">Sample data</span>
+    </div>
+    <div class="dash-plot" #monthlyRevenueChartEl [hidden]="!revenue.values.length"></div>
+    <div class="dash-empty" *ngIf="!revenue.values.length">{{ loadFailed ? notLoaded : 'No revenue billed for this period.' }}</div>
+    <ng-container *ngTemplateOutlet="numbers; context: { $implicit: revenue, unit: 'Revenue', format: rupees }"></ng-container>
+  </section>
+
+  <section class="dash-card" aria-labelledby="category-title">
+    <div class="dash-head">
+      <h2 id="category-title">Tests by category</h2>
+      <span class="dash-sample" *ngIf="usingPreviewCharts">Sample data</span>
+    </div>
+    <app-donut-chart *ngIf="categoryParts.length" [parts]="categoryParts"></app-donut-chart>
+    <div class="dash-empty" *ngIf="!categoryParts.length">{{ loadFailed ? notLoaded : 'No tests ordered for this period.' }}</div>
+  </section>
+</div>
+
+<div class="dash-lists">
+  <section class="dash-card" *ngFor="let list of lists" [attr.aria-label]="list.title">
+    <div class="dash-head">
+      <h2>{{ list.title }}</h2>
+      <a class="dash-more" [routerLink]="list.route">{{ list.linkLabel }}</a>
+    </div>
+    <div class="lims-table-wrap" *ngIf="list.rows.length">
+      <table class="lims-table">
+        <thead><tr><th *ngFor="let column of list.columns" scope="col">{{ column }}</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let row of list.rows">
+            <td class="fw-semibold">{{ row.id }}</td>
+            <td>{{ row.primary }}<div class="dash-note">{{ row.secondary }}</div></td>
+            <td>{{ row.meta }}</td>
+            <td><span class="lims-badge" [ngClass]="getRowBadgeClass(row.tone)">{{ row.status }}</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="dash-empty" *ngIf="!list.rows.length">{{ loadFailed ? notLoaded : list.empty }}</div>
+  </section>
+</div>
+
+<ng-template #numbers let-series let-unit="unit" let-format="format">
+  <details class="dash-numbers" *ngIf="series.values.length">
+    <summary>Show as table</summary>
+    <table>
+      <thead><tr><th scope="col">Period</th><th scope="col">{{ unit }}</th></tr></thead>
+      <tbody><tr *ngFor="let label of series.labels; let i = index"><td>{{ label }}</td><td>{{ format(series.values[i]) }}</td></tr></tbody>
+    </table>
+  </details>
+</ng-template>

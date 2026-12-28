@@ -1,0 +1,210 @@
+<div [attr.inert]="formOpen ? '' : null">
+  <app-breadcrumb title="Reference Ranges" section="Test Management" subtitle="What counts as normal for each parameter, by gender and age.">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="addRange()">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> Add range
+    </button>
+  </app-breadcrumb>
+
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search parameter or test"
+      aria-label="Search ranges" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <app-lookup kind="tests" label="Test" none="All tests" [includeInactive]="true" [(ngModel)]="testFilter" (ngModelChange)="testChanged()"></app-lookup>
+    <app-lookup kind="test-parameters" label="Parameter" none="All parameters" [includeInactive]="true" [parentId]="testFilter" [(ngModel)]="parameterFilter" (ngModelChange)="filtersChanged()"
+      (missing)="parameterFilter = ''; filtersChanged()"></app-lookup>
+    <select class="form-select lims-select" aria-label="With or without a range" [(ngModel)]="missingOnly" (ngModelChange)="filtersChanged()">
+      <option [ngValue]="false">With or without a range</option>
+      <option [ngValue]="true">Without a range</option>
+    </select>
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'parameter' : 'parameters' }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+
+  <app-list-state nouns="parameters" icon="fa-solid fa-sliders" [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed && !allHaveRanges" [count]="items.length"
+    [emptyTitle]="allHaveRanges ? 'Every parameter has a range' : 'Start with a parameter'"
+    [emptyText]="allHaveRanges ? 'Nothing is left to fill in.' : canManage ? 'A range belongs to a parameter, for example 13 – 17 to Hemoglobin. Add a parameter, then come back here.' : 'Your lab owner can add parameters and their ranges.'"
+    (retry)="load()" (clear)="clearFilters()">
+    <button *ngIf="allHaveRanges" type="button" class="btn btn-lims-outline" (click)="clearFilters()">Show all parameters</button>
+    <a *ngIf="canManage && !allHaveRanges" class="btn btn-lims-primary" routerLink="/tests/parameters">Go to Test Parameters</a>
+  </app-list-state>
+
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-range let-card="card">
+    <span class="actions" *ngIf="canManage">
+      <button type="button" title="Edit" [attr.aria-label]="'Edit ' + card.parameter.name + ' range: ' + range.name" (click)="openForm(range)">
+        <i class="fa-solid fa-pen" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="delete" title="Delete" [attr.aria-label]="'Delete ' + card.parameter.name + ' range: ' + range.name" (click)="askDelete(range)">
+        <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+      </button>
+    </span>
+  </ng-template>
+  <ng-template #add let-card>
+    <button type="button" class="add-link" [attr.aria-label]="'Add range to ' + card.parameter.name" (click)="addRange(card.parameter.id)">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> Add range
+    </button>
+  </ng-template>
+  <ng-container *ngIf="!layout.isList()">
+    <section class="group" *ngFor="let group of groups; trackBy: trackGroup" [attr.aria-labelledby]="'group-' + group.first.testId">
+      <header class="group-head">
+        <span class="tile-icon" [style.background-color]="group.look.color">
+          <i class="fa-solid" [ngClass]="group.look.icon" aria-hidden="true"></i>
+        </span>
+        <div class="tile-text">
+          <h2 [id]="'group-' + group.first.testId">{{ group.first.testName }}</h2>
+          <span class="code">{{ group.first.testCode }}{{ group.first.testIsActive ? '' : ' · Inactive test' }}</span>
+        </div>
+      </header>
+
+      <ul class="tiles is-roomy">
+        <li class="tile" *ngFor="let card of group.cards; trackBy: trackCard">
+          <div class="tile-text is-full">
+            <h3>{{ card.parameter.name }}</h3>
+            <span class="code">{{ card.parameter.unit || 'No unit' }}{{ card.parameter.isActive ? '' : ' · Inactive' }}</span>
+          </div>
+          <p class="description" *ngIf="!card.ranges.length">No normal range yet</p>
+          <ul class="ranges" *ngIf="card.ranges.length">
+            <li *ngFor="let range of card.ranges; trackBy: trackById">
+              <div class="range-text">
+                <span>{{ range.name }}</span>
+                <strong>{{ rangeText(range) }}</strong>
+                <span class="range-critical" *ngIf="criticalText(range) as critical">{{ critical }}</span>
+              </div>
+              <ng-container *ngTemplateOutlet="actions; context: { $implicit: range, card: card }"></ng-container>
+            </li>
+          </ul>
+          <div class="tile-foot" *ngIf="canManage">
+            <ng-container *ngTemplateOutlet="add; context: { $implicit: card }"></ng-container>
+          </div>
+        </li>
+      </ul>
+    </section>
+  </ng-container>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Reference ranges">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Parameter</th><th scope="col">Test</th><th scope="col">Unit</th><th scope="col">For</th><th scope="col">Normal range</th><th scope="col">Critical</th><th scope="col" *ngIf="canManage">Action</th></tr></thead>
+        <!-- One body for each parameter: its name stands once beside all its ranges -->
+        <tbody *ngFor="let card of items; trackBy: trackCard">
+          <tr *ngFor="let range of rowsOf(card); let first = first">
+            <ng-container *ngIf="first">
+              <td [attr.rowspan]="card.ranges.length || 1"><strong>{{ card.parameter.name }}</strong><small *ngIf="!card.parameter.isActive">Inactive</small><div *ngIf="canManage"><ng-container *ngTemplateOutlet="add; context: { $implicit: card }"></ng-container></div></td>
+              <td [attr.rowspan]="card.ranges.length || 1">{{ card.parameter.testName }}<small>{{ card.parameter.testCode }}{{ card.parameter.testIsActive ? '' : ' · Inactive test' }}</small></td>
+              <td [attr.rowspan]="card.ranges.length || 1">{{ card.parameter.unit || '–' }}</td>
+            </ng-container>
+            <ng-container *ngIf="range; else none">
+              <td>{{ range.name }}</td>
+              <td class="text-nowrap"><strong>{{ rangeText(range) }}</strong></td>
+              <td class="due">{{ criticalText(range) || '–' }}</td>
+              <td *ngIf="canManage"><ng-container *ngTemplateOutlet="actions; context: { $implicit: range, card: card }"></ng-container></td>
+            </ng-container>
+            <ng-template #none><td class="muted" [attr.colspan]="canManage ? 4 : 3">No normal range yet</td></ng-template>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+
+<div class="lims-overlay-backdrop" *ngIf="formOpen" (click)="onBackdrop()"></div>
+<div class="lims-modal-shell" *ngIf="formOpen">
+  <div class="lims-modal-dialog form-box is-wide" role="dialog" aria-modal="true" aria-labelledby="range-form-title">
+    <div class="lims-drawer-header">
+      <div class="lims-drawer-header-left">
+        <span class="lims-drawer-icon"><i class="fa-solid fa-ruler-horizontal" aria-hidden="true"></i></span>
+        <div class="lims-drawer-header-text">
+          <h2 id="range-form-title" class="lims-drawer-title">{{ editing ? 'Edit range' : 'Add range' }}</h2>
+          <p class="lims-drawer-subtitle">{{ editing ? editing.name : 'What is normal for one group of patients.' }}</p>
+        </div>
+      </div>
+      <button type="button" class="lims-drawer-close" (click)="closeForm()" aria-label="Close">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="lims-drawer-body">
+      <form id="range-form" class="row g-3" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+        <div class="col-12">
+          <label class="lims-form-label" for="range-parameter">Parameter <span class="needed" aria-hidden="true">*</span></label>
+          <app-lookup #firstField inputId="range-parameter" label="Parameter" kind="test-parameters" placeholder="Select" [showDetail]="true" formControlName="parameterId"
+            emptyText="There are no active parameters yet. Add one in Test Parameters first." describedBy="range-parameter-error" [invalid]="!!errorFor('parameterId')"
+            (itemChange)="chosenParameter = $event"></app-lookup>
+          <span id="range-parameter-error" class="lims-form-error" aria-live="polite">{{ errorFor('parameterId') }}</span>
+        </div>
+
+        <div class="col-6 col-md-3">
+          <label class="lims-form-label" for="range-gender">Gender</label>
+          <select #genderField id="range-gender" class="form-select lims-select w-100" formControlName="gender">
+            <option *ngFor="let gender of genders" [value]="gender">{{ gender === 'All' ? 'Everyone' : gender }}</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="lims-form-label" for="range-unit">Age in</label>
+          <select id="range-unit" class="form-select lims-select w-100" formControlName="ageUnit">
+            <option *ngFor="let unit of ageUnits" [value]="unit">{{ unit }}</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="lims-form-label" for="range-from">Age from <span class="needed" aria-hidden="true">*</span></label>
+          <input id="range-from" type="text" inputmode="numeric" class="form-control lims-input" formControlName="ageFrom"
+            aria-required="true" aria-describedby="range-from-error range-age-hint" [attr.aria-invalid]="!!errorFor('ageFrom')">
+          <span id="range-from-error" class="lims-form-error" aria-live="polite">{{ errorFor('ageFrom') }}</span>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="lims-form-label" for="range-to">Age to</label>
+          <input id="range-to" type="text" inputmode="numeric" class="form-control lims-input" placeholder="No limit" formControlName="ageTo"
+            aria-describedby="range-to-error range-age-hint" [attr.aria-invalid]="!!errorFor('ageTo')">
+          <span id="range-to-error" class="lims-form-error" aria-live="polite">{{ errorFor('ageTo') }}</span>
+        </div>
+        <div class="col-12 mt-1">
+          <span id="range-age-hint" class="hint mt-0">Both ages are included: 1 to 12 years lasts until the 13th birthday.</span>
+        </div>
+
+        <div class="col-6 col-md-3">
+          <label class="lims-form-label" for="range-min">Minimum</label>
+          <input id="range-min" type="text" class="form-control lims-input" placeholder="13" formControlName="minValue"
+            aria-describedby="range-min-error range-value-hint" [attr.aria-invalid]="!!errorFor('minValue')">
+          <span id="range-min-error" class="lims-form-error" aria-live="polite">{{ errorFor('minValue') }}</span>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="lims-form-label" for="range-max">Maximum</label>
+          <input id="range-max" type="text" class="form-control lims-input" placeholder="17" formControlName="maxValue"
+            aria-describedby="range-max-error range-value-hint" [attr.aria-invalid]="!!errorFor('maxValue')">
+          <span id="range-max-error" class="lims-form-error" aria-live="polite">{{ errorFor('maxValue') }}</span>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="lims-form-label" for="range-low">Critical low</label>
+          <input id="range-low" type="text" class="form-control lims-input" placeholder="Optional" formControlName="criticalLow"
+            aria-describedby="range-low-error range-value-hint" [attr.aria-invalid]="!!errorFor('criticalLow')">
+          <span id="range-low-error" class="lims-form-error" aria-live="polite">{{ errorFor('criticalLow') }}</span>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="lims-form-label" for="range-high">Critical high</label>
+          <input id="range-high" type="text" class="form-control lims-input" placeholder="Optional" formControlName="criticalHigh"
+            aria-describedby="range-high-error range-value-hint" [attr.aria-invalid]="!!errorFor('criticalHigh')">
+          <span id="range-high-error" class="lims-form-error" aria-live="polite">{{ errorFor('criticalHigh') }}</span>
+        </div>
+        <div class="col-12 mt-1">
+          <span id="range-value-hint" class="hint mt-0">
+            For a range like “up to 200”, fill only the maximum. Fill the critical limits only if this group needs its own.
+            <ng-container *ngIf="chosenParameter as parameter">
+              <ng-container *ngIf="criticalText(parameter) as critical">Otherwise the ones of {{ parameter.name }} apply: {{ critical | lowercase }}.</ng-container>
+            </ng-container>
+          </span>
+        </div>
+      </form>
+    </div>
+
+    <div class="lims-drawer-footer">
+      <button type="button" class="btn btn-lims-outline" [disabled]="saving" (click)="closeForm()">{{ editing ? 'Cancel' : 'Close' }}</button>
+      <button *ngIf="!editing" type="button" class="btn btn-lims-outline" [disabled]="saving" (click)="save(true)">Save and add next</button>
+      <button type="submit" form="range-form" class="btn btn-lims-primary" [disabled]="saving">{{ saving ? 'Saving…' : 'Save' }}</button>
+    </div>
+  </div>
+</div>
+
+<app-confirm-dialog *ngIf="deleting" title="Delete this range?" [busy]="deleteBusy" [message]="deleteMessage(deleting)"
+  confirmLabel="Delete range" (confirmed)="confirmDelete()" (cancelled)="deleting = null"></app-confirm-dialog>

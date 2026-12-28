@@ -1,0 +1,107 @@
+<div [attr.inert]="dialog ? '' : null">
+  <app-breadcrumb title="Purchase Orders" section="Inventory Management" subtitle="What you ordered, and what has arrived.">
+    <button type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="startOrder()"><i class="fa-solid fa-plus" aria-hidden="true"></i> New order</button>
+  </app-breadcrumb>
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search order or supplier" maxlength="100" aria-label="Search purchase orders" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <select class="form-select lims-select" aria-label="Status" [(ngModel)]="status" (ngModelChange)="filtersChanged()"><option value="">All statuses</option><option *ngFor="let option of statuses" [value]="option">{{ option }}</option></select>
+    <span class="count" role="status"><ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'order' : 'orders' }}</ng-container><ng-container *ngIf="loading && items.length">Loading…</ng-container></span>
+    <app-view-switch></app-view-switch>
+  </div>
+  <app-list-state nouns="purchase orders" icon="fa-solid fa-cart-shopping" emptyText="Order from a supplier; when the goods arrive, one click puts them in stock."
+    [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length" (retry)="load()" (clear)="clearFilters()">
+    <button type="button" class="btn btn-lims-primary" (click)="startOrder()">New order</button>
+  </app-list-state>
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-order>
+    <span class="main-actions" *ngIf="isOpen(order)">
+      <button *ngIf="order.status === 'Ordered'" type="button" class="btn btn-lims-outline" [attr.aria-label]="'Cancel ' + order.code" (click)="open('cancel', order)">Cancel</button>
+      <button type="button" class="btn btn-lims-primary" [attr.aria-label]="'Receive goods of ' + order.code" (click)="startReceipt(order)">Receive</button>
+    </span>
+  </ng-template>
+  <ul class="tiles is-roomy" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let order of items; trackBy: trackById" [class.is-inactive]="order.status === 'Cancelled'">
+      <span class="tile-icon" [style.background-color]="colorFor(order.supplierName)"><i class="fa-solid fa-cart-shopping" aria-hidden="true"></i></span>
+      <div class="tile-text"><h2>{{ order.supplierName }}</h2><span class="code">{{ order.code }} · {{ order.orderDate | date: 'd MMM y' }}</span></div>
+      <ul class="steps">
+        <li *ngFor="let line of order.lines | slice: 0 : 4"><span>{{ line.itemName }}</span><span class="muted text-nowrap">{{ quantityText(line.received) }} of {{ quantityText(line.quantity) }} {{ line.unit }}</span></li>
+        <li *ngIf="order.lines.length > 4" class="muted">and {{ order.lines.length - 4 }} more</li>
+      </ul>
+      <ul class="facts">
+        <li *ngIf="order.expectedDate && isOpen(order)" [class.critical]="order.expectedDate < today"><i class="fa-solid fa-truck" aria-hidden="true"></i><span>{{ order.expectedDate < today ? 'Late, was expected' : 'Expected' }} {{ order.expectedDate | date: 'd MMM y' }}</span></li>
+        <li *ngIf="order.notes"><i class="fa-solid fa-note-sticky" aria-hidden="true"></i><span class="clamp" [title]="order.notes">{{ order.notes }}</span></li>
+      </ul>
+      <div class="tile-foot">
+        <span class="foot-left"><span class="price">{{ rupees(order.total) }}</span><app-status [status]="order.status"></app-status></span>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: order }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Purchase orders">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Order</th><th scope="col">Ordered on</th><th scope="col">Supplier</th><th scope="col">Received</th><th scope="col">Expected</th><th scope="col" class="num">Total</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let order of items; trackBy: trackById">
+            <td class="text-nowrap"><strong>{{ order.code }}</strong></td>
+            <td class="text-nowrap">{{ order.orderDate | date: 'd MMM y' }}</td>
+            <td>{{ order.supplierName }}<small class="clamp" *ngIf="order.notes" [title]="order.notes">{{ order.notes }}</small></td>
+            <td><span class="line" *ngFor="let line of order.lines | slice: 0 : 4">{{ line.itemName }} <span class="muted">{{ quantityText(line.received) }} of {{ quantityText(line.quantity) }} {{ line.unit }}</span></span><small *ngIf="order.lines.length > 4">and {{ order.lines.length - 4 }} more</small></td>
+            <td class="text-nowrap"><span [class.due]="order.expectedDate && isOpen(order) && order.expectedDate < today">{{ order.expectedDate ? (order.expectedDate | date: 'd MMM y') : '–' }}</span></td>
+            <td class="num"><strong>{{ rupees(order.total) }}</strong></td>
+            <td><app-status [status]="order.status"></app-status></td>
+            <td><ng-container *ngTemplateOutlet="actions; context: { $implicit: order }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+
+<app-dialog *ngIf="dialog === 'order'" title="New purchase order" subtitle="Its goods come into stock when you receive them." icon="fa-solid fa-cart-shopping" [wide]="true" [busy]="busy" (closed)="close()">
+  <form id="order-form" class="row g-3" (ngSubmit)="saveOrder()" autocomplete="off">
+    <div class="col-md-6">
+      <label class="lims-form-label" for="order-supplier">Supplier</label>
+      <app-lookup inputId="order-supplier" name="supplier" label="Supplier" kind="suppliers" placeholder="Choose a supplier" [(ngModel)]="order.supplierId"
+        emptyText="There are no active suppliers. Add one under Suppliers first."></app-lookup>
+    </div>
+    <div class="col-md-3"><label class="lims-form-label" for="order-date">Ordered on</label><input id="order-date" name="date" type="date" [max]="today" class="form-control lims-input" [(ngModel)]="order.orderDate"></div>
+    <div class="col-md-3"><label class="lims-form-label" for="order-expected">Expected (optional)</label><input id="order-expected" name="expected" type="date" [min]="order.orderDate" class="form-control lims-input" [(ngModel)]="order.expectedDate"></div>
+    <div class="col-12 d-grid gap-2" role="group" aria-label="Items">
+      <div class="order-line" *ngFor="let line of order.lines; let i = index">
+        <div class="wide"><label class="lims-form-label" [for]="'order-item-' + i">Item</label>
+          <app-lookup [inputId]="'order-item-' + i" [name]="'item-' + i" label="Item" kind="inventory-items" placeholder="Choose an item" [detail]="unitOf" [showDetail]="true"
+            emptyText="There are no active items. Add one under Items first." [(ngModel)]="line.itemId"></app-lookup>
+        </div>
+        <div><label class="lims-form-label" [for]="'order-quantity-' + i">Quantity</label><input [id]="'order-quantity-' + i" [name]="'quantity-' + i" type="text" inputmode="decimal" class="form-control lims-input" [(ngModel)]="line.quantity"></div>
+        <div><label class="lims-form-label" [for]="'order-cost-' + i">Unit cost ₹</label><input [id]="'order-cost-' + i" [name]="'cost-' + i" type="text" inputmode="decimal" class="form-control lims-input" [(ngModel)]="line.unitCost"></div>
+        <span class="actions"><button type="button" class="delete" title="Remove line" [attr.aria-label]="'Remove line ' + (i + 1)" [disabled]="order.lines.length === 1" (click)="order.lines.splice(i, 1)"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></span>
+      </div>
+      <div><button type="button" class="add-link" (click)="addLine()">Add another item</button></div>
+    </div>
+    <div class="col-md-7"><label class="lims-form-label" for="order-notes">Notes (optional)</label><textarea id="order-notes" name="notes" rows="2" maxlength="500" class="form-control lims-input" [(ngModel)]="order.notes"></textarea></div>
+    <div class="col-md-5"><dl class="sum"><div class="is-total"><dt>Total</dt><dd>{{ rupees(orderTotal) }}</dd></div></dl></div>
+    <span class="lims-form-error col-12" role="alert">{{ submitted ? orderProblem : '' }}</span>
+  </form>
+  <button footer type="button" class="btn btn-lims-outline" [disabled]="busy" (click)="close()">Cancel</button>
+  <button footer type="submit" form="order-form" class="btn btn-lims-primary" [disabled]="busy">{{ busy ? 'Saving…' : 'Save order' }}</button>
+</app-dialog>
+
+<app-dialog *ngIf="dialog === 'receive' && current" [title]="'Receive ' + current.code" [subtitle]="current.supplierName" icon="fa-solid fa-truck-ramp-box" [wide]="true" [busy]="busy" (closed)="close()">
+  <form id="receive-form" class="row g-3" (ngSubmit)="saveReceipt()" autocomplete="off">
+    <div class="col-md-5"><label class="lims-form-label" for="receive-date">Received on</label><input id="receive-date" name="date" type="date" [max]="today" class="form-control lims-input" [(ngModel)]="receipt.receivedOn"></div>
+    <p class="hint col-12 mb-0">Leave the quantity empty for items that did not come.</p>
+    <fieldset class="col-12 row g-2 m-0 p-0" *ngFor="let line of receipt.lines; let i = index">
+      <legend class="result-name col-12">{{ line.line.itemName }} <span class="muted fw-normal">({{ quantityText(line.open) }} {{ line.line.unit }} to come)</span></legend>
+      <div class="col-4 col-md-3"><label class="lims-form-label" [for]="'receive-quantity-' + i">Quantity</label><input [id]="'receive-quantity-' + i" [name]="'quantity-' + i" type="text" inputmode="decimal" class="form-control lims-input" [(ngModel)]="line.quantity"></div>
+      <div class="col-8 col-md-5"><label class="lims-form-label" [for]="'receive-batch-' + i">Batch number</label><input [id]="'receive-batch-' + i" [name]="'batch-' + i" type="text" maxlength="50" class="form-control lims-input" [(ngModel)]="line.batchNumber"></div>
+      <div class="col-12 col-md-4"><label class="lims-form-label" [for]="'receive-expiry-' + i">Expires on (optional)</label><input [id]="'receive-expiry-' + i" [name]="'expiry-' + i" type="date" class="form-control lims-input" [(ngModel)]="line.expiryDate"></div>
+    </fieldset>
+    <span class="lims-form-error col-12" role="alert">{{ submitted ? receiptProblem : '' }}</span>
+  </form>
+  <button footer type="button" class="btn btn-lims-outline" [disabled]="busy" (click)="close()">Cancel</button>
+  <button footer type="submit" form="receive-form" class="btn btn-lims-primary" [disabled]="busy">{{ busy ? 'Saving…' : 'Put in stock' }}</button>
+</app-dialog>
+<app-confirm-dialog *ngIf="dialog === 'cancel' && current" [title]="'Cancel ' + current.code + '?'" [busy]="busy" message="The order stays in the list as cancelled. Tell the supplier yourself; nothing is sent to them."
+  confirmLabel="Cancel order" busyLabel="Cancelling…" cancelLabel="Keep order" (confirmed)="cancelOrder()" (cancelled)="close()"></app-confirm-dialog>

@@ -1,0 +1,26 @@
+/* Same as the old header.component.css */
+:host { position: sticky; top: 0; z-index: 10; height: 4.5rem; }
+.dropdown-menu { border-radius: 8px; border: 0px solid rgba(0, 0, 0, 0.15); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2) !important; padding: 0; top: 12px !important; }
+.users:hover { background: rgba(8, 83, 137, 0.05000000074505806); }
+.dropdown-menu a { padding: 4px 8px; }
+.dropdown-menu p a { color: #1C1D1D; }
+.dropdown-menu p a:hover { background: rgba(8, 83, 137, 0.05000000074505806); }
+.user-name { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-details { min-width: 0; max-width: 14rem; overflow-wrap: anywhere; }
+.user-details small { display: block; line-height: 1.4; }
+/* Set apart from the page links: this one ends the session */
+.logout { margin-top: 4px; border-top: 1px solid var(--lims-border); color: var(--lims-danger, #dc2626); }
+.logout:first-child { margin-top: 0; border-top: 0; }
+.logout:hover, .logout:focus-visible { background: rgba(220, 38, 38, 0.08); color: var(--lims-danger, #dc2626); }
+:host-context([data-theme="dark"]) .logout { color: #f87171; }
+.status-img { height: 40px; width: 40px; border-radius: 70px; }
+.lh-0{line-height:0 !important;width:18px; height:18px;font-size: 10px;left: 23px;}
+
+/* Bootstrap positions this with JS; here it opens under the profile, aligned right */
+#userProfileDropdownMenu { position: absolute; right: 0; left: auto; top: calc(100% + 12px) !important; min-width: 260px; }
+
+:host-context([data-theme="dark"]) .border-left {border-left:1px solid rgba(255, 255, 255, 0.3) !important;}
+:host-context([data-theme="dark"]) .dropdown-menu p a { color: #fff; }
+@media only screen and (max-width: 717px) {
+    .navbar-header { height: 4.5rem; }
+}

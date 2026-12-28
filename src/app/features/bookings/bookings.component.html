@@ -1,0 +1,96 @@
+<div [attr.inert]="dialog ? '' : null">
+  <app-breadcrumb [title]="fixedStatus ? 'Pending Bookings' : 'Booking List'" section="Booking Management"
+    [subtitle]="fixedStatus ? 'Booked, but no sample taken or test started yet.' : 'Every booking and how far its tests are, newest first.'">
+    <button *ngIf="canEdit" type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="open('form')">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> New booking
+    </button>
+  </app-breadcrumb>
+
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search booking, patient or mobile" maxlength="100"
+      aria-label="Search bookings" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <select *ngIf="!fixedStatus" class="form-select lims-select" aria-label="Status" [(ngModel)]="status" (ngModelChange)="filtersChanged()">
+      <option value="">All statuses</option>
+      <option *ngFor="let option of statuses" [value]="option">{{ option }}</option>
+    </select>
+    <label class="date-label">From <input type="date" class="form-control lims-input" [(ngModel)]="from" (ngModelChange)="filtersChanged()"></label>
+    <label class="date-label">To <input type="date" class="form-control lims-input" [(ngModel)]="to" (ngModelChange)="filtersChanged()"></label>
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'booking' : 'bookings' }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+
+  <app-list-state [nouns]="fixedStatus ? 'pending bookings' : 'bookings'" icon="fa-solid fa-calendar-check" [loading]="loading" [failed]="loadFailed"
+    [narrowed]="narrowed" [count]="items.length" [emptyTitle]="fixedStatus ? 'Nothing is pending' : ''"
+    [emptyText]="fixedStatus ? 'A new booking waits here until its sample is taken.' : 'Choose a patient and the tests they need.'"
+    (retry)="load()" (clear)="clearFilters()">
+    <button *ngIf="canEdit" type="button" class="btn btn-lims-primary" (click)="open('form')">New booking</button>
+  </app-list-state>
+
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-booking>
+    <span class="actions">
+      <button *ngIf="booking.balance" type="button" title="Take a payment" [attr.aria-label]="'Take a payment for ' + booking.code" (click)="open('payment', booking)"><i class="fa-solid fa-credit-card" aria-hidden="true"></i></button>
+      <button type="button" title="Invoice" [attr.aria-label]="'Invoice for ' + booking.code" (click)="open('invoice', booking)"><i class="fa-solid fa-receipt" aria-hidden="true"></i></button>
+      <button *ngIf="canEdit && booking.status !== 'Cancelled'" type="button" title="Edit" [attr.aria-label]="'Edit ' + booking.code" (click)="open('form', booking)"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+      <button *ngIf="canCancel(booking)" type="button" class="delete" title="Cancel booking" [attr.aria-label]="'Cancel ' + booking.code" (click)="askCancel(booking)"><i class="fa-solid fa-ban" aria-hidden="true"></i></button>
+    </span>
+  </ng-template>
+  <ul class="tiles is-roomy" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let booking of items; trackBy: trackById" [class.is-inactive]="booking.status === 'Cancelled'">
+      <span class="tile-icon is-initials" [style.background-color]="colorFor(booking.patient.code)" aria-hidden="true">{{ initialsOf(booking.patient.name) }}</span>
+      <div class="tile-text">
+        <h2>{{ booking.patient.name }}</h2>
+        <span class="code">{{ booking.code }} · {{ facts(booking.patient) }}</span>
+      </div>
+      <ul class="facts">
+        <li><i class="fa-solid fa-vial" aria-hidden="true"></i><span class="clamp" [title]="names(booking)">{{ names(booking) }}</span></li>
+        <li><i class="fa-solid fa-calendar-day" aria-hidden="true"></i><span>{{ booking.bookingDate | date: 'd MMM y' }}{{ booking.isHomeCollection ? ' · Home visit' : '' }}</span></li>
+        <li><i class="fa-solid fa-phone" aria-hidden="true"></i><a class="fact-link" [href]="'tel:+91' + booking.patient.mobileNo">{{ mobileText(booking.patient.mobileNo) }}</a></li>
+        <li><i class="fa-solid fa-user-doctor" aria-hidden="true"></i><span>{{ booking.doctorName ? 'Dr. ' + booking.doctorName : 'Self' }}</span></li>
+        <li *ngIf="booking.status !== 'Cancelled'"><i class="fa-solid fa-file-medical" aria-hidden="true"></i><span>{{ progress(booking) }}</span></li>
+        <li *ngIf="booking.cancelReason"><i class="fa-solid fa-ban" aria-hidden="true"></i><span class="clamp">{{ booking.cancelReason }}</span></li>
+        <li *ngIf="booking.balance" class="critical"><i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i><span>{{ rupees(booking.balance) }} still due</span></li>
+      </ul>
+      <div class="tile-foot">
+        <span class="foot-left"><span class="price">{{ rupees(booking.netAmount) }}</span><app-status [status]="booking.status"></app-status></span>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: booking }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Bookings">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Booking</th><th scope="col">Patient</th><th scope="col">Mobile</th><th scope="col">Tests</th><th scope="col">Doctor</th><th scope="col">Reports</th><th scope="col" class="num">Amount</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let booking of items; trackBy: trackById">
+            <td class="text-nowrap"><strong>{{ booking.code }}</strong><small>{{ booking.bookingDate | date: 'd MMM y' }}{{ booking.isHomeCollection ? ' · Home visit' : '' }}</small></td>
+            <td>{{ booking.patient.name }}<small>{{ facts(booking.patient) }}</small></td>
+            <td><a class="fact-link text-nowrap" [href]="'tel:+91' + booking.patient.mobileNo">{{ mobileText(booking.patient.mobileNo) }}</a></td>
+            <td><span class="clamp" [title]="names(booking) ?? ''">{{ names(booking) || '–' }}</span></td>
+            <td>{{ booking.doctorName ? 'Dr. ' + booking.doctorName : 'Self' }}</td>
+            <td>{{ booking.status === 'Cancelled' ? '–' : progress(booking) }}</td>
+            <td class="num"><strong>{{ rupees(booking.netAmount) }}</strong><small class="due" *ngIf="booking.balance">{{ rupees(booking.balance) }} due</small></td>
+            <td><app-status [status]="booking.status"></app-status><small class="clamp" *ngIf="booking.cancelReason" [title]="booking.cancelReason">{{ booking.cancelReason }}</small></td>
+            <td><ng-container *ngTemplateOutlet="actions; context: { $implicit: booking }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+
+<app-booking-form *ngIf="dialog === 'form'" [booking]="current" (closed)="close()" (saved)="done($event)"></app-booking-form>
+<app-payment-dialog *ngIf="dialog === 'payment' && current" [booking]="current" (closed)="close()" (saved)="done($event)"></app-payment-dialog>
+<app-invoice-dialog *ngIf="dialog === 'invoice' && current" [bookingId]="current.id" (closed)="close()"></app-invoice-dialog>
+
+<app-dialog *ngIf="dialog === 'cancel' && current" [title]="'Cancel ' + current.code + '?'" [subtitle]="current.patient.name" icon="fa-solid fa-ban" [busy]="busy" (closed)="close()">
+  <p class="note-box">All its tests stop and it can't be opened again.{{ current.paidAmount ? ' ' + rupees(current.paidAmount) + ' was paid and can be refunded in Billing.' : '' }}</p>
+  <label class="lims-form-label mt-3" for="cancel-reason">Reason <span class="needed" aria-hidden="true">*</span></label>
+  <textarea id="cancel-reason" rows="2" maxlength="300" class="form-control lims-input" [(ngModel)]="reason"></textarea>
+  <button footer type="button" class="btn btn-lims-outline" [disabled]="busy" (click)="close()">Keep booking</button>
+  <button footer type="button" class="btn btn-lims-primary" [disabled]="busy || !reason.trim()" (click)="cancelBooking()">{{ busy ? 'Cancelling…' : 'Cancel booking' }}</button>
+</app-dialog>

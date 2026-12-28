@@ -1,0 +1,44 @@
+<app-breadcrumb title="Laboratory Profile" section="Settings" subtitle="The name, logo and address on every invoice and report."></app-breadcrumb>
+<app-list-state nouns="lab profile" [loading]="!settings && !loadFailed" [failed]="loadFailed" [count]="settings ? 1 : 0" (retry)="load()"></app-list-state>
+<div class="lims-card settings-card" *ngIf="settings">
+  <form id="profile-form" class="row g-3" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+    <div class="col-12 logo-row">
+      <span class="logo-box"><img *ngIf="form.value.logo; else noLogo" [src]="form.value.logo" alt="Lab logo"><ng-template #noLogo><i class="fa-solid fa-image" aria-hidden="true"></i></ng-template></span>
+      <div>
+        <label class="lims-form-label" for="profile-logo">Logo</label>
+        <input id="profile-logo" type="file" accept="image/png,image/jpeg,image/webp" class="form-control lims-input" (change)="chooseLogo($event)" aria-describedby="profile-logo-error">
+        <button *ngIf="form.value.logo" type="button" class="add-link" (click)="form.controls.logo.setValue('')">Remove logo</button>
+        <span id="profile-logo-error" class="lims-form-error" role="alert">{{ logoError }}</span>
+      </div>
+    </div>
+    <app-field class="col-md-6" label="Lab name" for="profile-name" [needed]="true" [error]="hasError('labName') ? 'Enter the lab name, up to 100 characters.' : ''">
+      <input id="profile-name" type="text" class="form-control lims-input" formControlName="labName" aria-required="true" aria-describedby="profile-name-error" [attr.aria-invalid]="hasError('labName')">
+    </app-field>
+    <app-field class="col-md-6" label="Accreditation" for="profile-accreditation" [optional]="true" [error]="hasError('accreditation') ? 'Use 200 characters or fewer.' : ''">
+      <input id="profile-accreditation" type="text" class="form-control lims-input" placeholder="NABL certificate number" formControlName="accreditation" aria-describedby="profile-accreditation-error">
+    </app-field>
+    <app-field class="col-md-6" label="Address" for="profile-address1" [error]="hasError('addressLine1') ? 'Use 200 characters or fewer.' : ''">
+      <input id="profile-address1" type="text" class="form-control lims-input" formControlName="addressLine1" aria-describedby="profile-address1-error">
+    </app-field>
+    <app-field class="col-md-6" label="Address, second line" for="profile-address2" [optional]="true" [error]="hasError('addressLine2') ? 'Use 200 characters or fewer.' : ''">
+      <input id="profile-address2" type="text" class="form-control lims-input" formControlName="addressLine2" aria-describedby="profile-address2-error">
+    </app-field>
+    <app-field class="col-md-6" label="City" for="profile-city" [error]="hasError('city') ? 'Use 100 characters or fewer.' : ''">
+      <input id="profile-city" type="text" class="form-control lims-input" formControlName="city" aria-describedby="profile-city-error">
+    </app-field>
+    <app-field class="col-md-6" label="Pincode" for="profile-pincode" [error]="hasError('pincode') ? 'Enter a 6 digit pincode.' : ''">
+      <input id="profile-pincode" type="text" inputmode="numeric" class="form-control lims-input" formControlName="pincode" aria-describedby="profile-pincode-error">
+    </app-field>
+    <app-field class="col-md-6" label="Phone" for="profile-phone" [error]="hasError('phone') ? 'Enter a phone number, up to 15 characters.' : ''">
+      <input id="profile-phone" type="tel" class="form-control lims-input" formControlName="phone" aria-describedby="profile-phone-error">
+    </app-field>
+    <app-field class="col-md-6" label="Email" for="profile-email" [error]="hasError('email') ? 'Enter an email like lab@example.com.' : ''">
+      <input id="profile-email" type="text" inputmode="email" class="form-control lims-input" formControlName="email" aria-describedby="profile-email-error">
+    </app-field>
+    <app-field class="col-md-6" label="Website" for="profile-website" [optional]="true" [error]="hasError('website') ? 'Use 200 characters or fewer.' : ''">
+      <input id="profile-website" type="text" class="form-control lims-input" placeholder="www.example.com" formControlName="website" aria-describedby="profile-website-error">
+    </app-field>
+    <p class="note-box col-12">Registered as <strong>{{ settings.legalName }}</strong>, GSTIN {{ settings.labin }}{{ settings.state ? ', ' + settings.state : '' }}. These come from your registration and can't be changed here.</p>
+    <div class="col-12"><button type="submit" class="btn btn-lims-primary" [disabled]="saving">{{ saving ? 'Saving…' : 'Save profile' }}</button></div>
+  </form>
+</div>

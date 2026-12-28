@@ -1,0 +1,157 @@
+<div [attr.inert]="formOpen ? '' : null">
+  <app-breadcrumb title="Doctors" section="Doctor Management" subtitle="The doctors who send patients to your lab.">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="openForm()">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> Add doctor
+    </button>
+  </app-breadcrumb>
+
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search name, specialization, clinic or mobile"
+      aria-label="Search doctors" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <select class="form-select lims-select" aria-label="Status" [(ngModel)]="statusFilter" (ngModelChange)="filtersChanged()">
+      <option value="">All statuses</option>
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+    </select>
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'doctor' : 'doctors' }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+
+  <app-list-state nouns="doctors" icon="fa-solid fa-user-doctor" [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length"
+    [emptyText]="canManage ? 'Add the doctors whose prescriptions your patients bring.' : 'Your lab owner or reception can add them.'" (retry)="load()" (clear)="clearFilters()">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary" (click)="openForm()">Add doctor</button>
+  </app-list-state>
+
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-doctor>
+    <span class="actions" *ngIf="canManage">
+      <button type="button" title="Edit" [attr.aria-label]="'Edit Dr. ' + doctor.name" (click)="openForm(doctor)">
+        <i class="fa-solid fa-pen" aria-hidden="true"></i>
+      </button>
+      <button *ngIf="canDelete" type="button" class="delete" title="Delete" [attr.aria-label]="'Delete Dr. ' + doctor.name" (click)="askDelete(doctor)">
+        <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+      </button>
+    </span>
+  </ng-template>
+  <ul class="tiles" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let doctor of items; trackBy: trackById" [class.is-inactive]="!doctor.isActive">
+      <span class="tile-icon is-initials" [style.background-color]="colorFor(doctor.name)" aria-hidden="true">{{ initialsOf(doctor.name) }}</span>
+      <div class="tile-text">
+        <h2>Dr. {{ doctor.name }}</h2>
+        <span class="code">{{ doctor.specialization }}</span>
+      </div>
+      <ul class="facts">
+        <li *ngIf="doctor.hospital"><i class="fa-solid fa-hospital" aria-hidden="true"></i><span>{{ doctor.hospital }}</span></li>
+        <li><i class="fa-solid fa-phone" aria-hidden="true"></i><a class="fact-link" [href]="'tel:+91' + doctor.mobileNo">{{ mobileText(doctor.mobileNo) }}</a></li>
+        <li *ngIf="doctor.email"><i class="fa-solid fa-envelope" aria-hidden="true"></i><a class="fact-link" [href]="'mailto:' + doctor.email">{{ doctor.email }}</a></li>
+        <li *ngIf="doctor.address"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span class="clamp" [title]="doctor.address">{{ doctor.address }}</span></li>
+      </ul>
+      <div class="tile-foot">
+        <span class="lims-badge" [ngClass]="doctor.isActive ? 'lims-tone-success' : 'inactive'">{{ doctor.isActive ? 'Active' : 'Inactive' }}</span>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: doctor }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Doctors">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Doctor</th><th scope="col">Specialization</th><th scope="col">Hospital</th><th scope="col">Mobile</th><th scope="col">Email</th><th scope="col">Address</th><th scope="col">Status</th><th scope="col" *ngIf="canManage">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let doctor of items; trackBy: trackById">
+            <td><strong>Dr. {{ doctor.name }}</strong></td>
+            <td>{{ doctor.specialization }}</td>
+            <td>{{ doctor.hospital || '–' }}</td>
+            <td><a class="fact-link text-nowrap" [href]="'tel:+91' + doctor.mobileNo">{{ mobileText(doctor.mobileNo) }}</a></td>
+            <td><a *ngIf="doctor.email" class="fact-link" [href]="'mailto:' + doctor.email">{{ doctor.email }}</a><ng-container *ngIf="!doctor.email">–</ng-container></td>
+            <td><span class="clamp" [title]="doctor.address ?? ''">{{ doctor.address || '–' }}</span></td>
+            <td><app-status [status]="doctor.isActive ? 'Active' : 'Inactive'"></app-status></td>
+            <td *ngIf="canManage"><ng-container *ngTemplateOutlet="actions; context: { $implicit: doctor }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+
+<div class="lims-overlay-backdrop" *ngIf="formOpen" (click)="onBackdrop()"></div>
+<div class="lims-modal-shell" *ngIf="formOpen">
+  <div class="lims-modal-dialog form-box is-wide" role="dialog" aria-modal="true" aria-labelledby="doctor-form-title">
+    <div class="lims-drawer-header">
+      <div class="lims-drawer-header-left">
+        <span class="lims-drawer-icon"><i class="fa-solid fa-user-doctor" aria-hidden="true"></i></span>
+        <div class="lims-drawer-header-text">
+          <h2 id="doctor-form-title" class="lims-drawer-title">{{ editing ? 'Edit doctor' : 'Add doctor' }}</h2>
+          <p class="lims-drawer-subtitle">{{ editing ? 'Dr. ' + editing.name : 'Who they are and how to reach them.' }}</p>
+        </div>
+      </div>
+      <button type="button" class="lims-drawer-close" (click)="closeForm()" aria-label="Close">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="lims-drawer-body">
+      <form id="doctor-form" class="row g-3" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+        <div class="col-md-6">
+          <label class="lims-form-label" for="doctor-name">Doctor name <span class="needed" aria-hidden="true">*</span></label>
+          <div class="titled">
+            <span aria-hidden="true">Dr.</span>
+            <input #firstField id="doctor-name" type="text" class="form-control lims-input" placeholder="Meera Rao" formControlName="name"
+              aria-required="true" aria-describedby="doctor-name-error" [attr.aria-invalid]="!!errorFor('name')">
+          </div>
+          <span id="doctor-name-error" class="lims-form-error" aria-live="polite">{{ errorFor('name') }}</span>
+        </div>
+        <div class="col-md-6">
+          <label class="lims-form-label" for="doctor-specialization">Specialization <span class="needed" aria-hidden="true">*</span></label>
+          <input id="doctor-specialization" type="text" class="form-control lims-input" placeholder="Cardiologist" formControlName="specialization"
+            list="doctor-specializations" aria-required="true" aria-describedby="doctor-specialization-error" [attr.aria-invalid]="!!errorFor('specialization')">
+          <datalist id="doctor-specializations"><option *ngFor="let item of specializations" [value]="item"></option></datalist>
+          <span id="doctor-specialization-error" class="lims-form-error" aria-live="polite">{{ errorFor('specialization') }}</span>
+        </div>
+        <div class="col-md-6">
+          <label class="lims-form-label" for="doctor-mobile">Mobile number <span class="needed" aria-hidden="true">*</span></label>
+          <input id="doctor-mobile" type="tel" class="form-control lims-input" placeholder="98765 43210" formControlName="mobileNo"
+            aria-required="true" aria-describedby="doctor-mobile-error" [attr.aria-invalid]="!!errorFor('mobileNo')">
+          <span id="doctor-mobile-error" class="lims-form-error" aria-live="polite">{{ errorFor('mobileNo') }}</span>
+        </div>
+        <div class="col-md-6">
+          <label class="lims-form-label" for="doctor-email">Email (optional)</label>
+          <input id="doctor-email" type="text" inputmode="email" class="form-control lims-input" placeholder="doctor@clinic.com" formControlName="email"
+            aria-describedby="doctor-email-error" [attr.aria-invalid]="!!errorFor('email')">
+          <span id="doctor-email-error" class="lims-form-error" aria-live="polite">{{ errorFor('email') }}</span>
+        </div>
+        <div class="col-md-8">
+          <label class="lims-form-label" for="doctor-hospital">Hospital or clinic (optional)</label>
+          <input id="doctor-hospital" type="text" class="form-control lims-input" placeholder="City Hospital" formControlName="hospital"
+            aria-describedby="doctor-hospital-error" [attr.aria-invalid]="!!errorFor('hospital')">
+          <span id="doctor-hospital-error" class="lims-form-error" aria-live="polite">{{ errorFor('hospital') }}</span>
+        </div>
+        <div class="col-md-4">
+          <label class="lims-form-label" for="doctor-status">Status</label>
+          <select id="doctor-status" class="form-select lims-select w-100" formControlName="isActive">
+            <option [ngValue]="true">Active</option>
+            <option [ngValue]="false">Inactive</option>
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="lims-form-label" for="doctor-address">Address (optional)</label>
+          <textarea id="doctor-address" rows="2" class="form-control lims-input" placeholder="Clinic address" formControlName="address"
+            aria-describedby="doctor-address-error" [attr.aria-invalid]="!!errorFor('address')"></textarea>
+          <span id="doctor-address-error" class="lims-form-error" aria-live="polite">{{ errorFor('address') }}</span>
+        </div>
+      </form>
+    </div>
+
+    <div class="lims-drawer-footer">
+      <button type="button" class="btn btn-lims-outline" [disabled]="saving" (click)="closeForm()">Cancel</button>
+      <button type="submit" form="doctor-form" class="btn btn-lims-primary" [disabled]="saving">{{ saving ? 'Saving…' : 'Save doctor' }}</button>
+    </div>
+  </div>
+</div>
+
+<app-confirm-dialog *ngIf="deleting" [title]="'Delete Dr. ' + deleting.name + '?'" [busy]="deleteBusy"
+  message="The doctor will be removed from the list for everyone in your lab. To only stop choosing them for new bookings, set them to Inactive instead."
+  confirmLabel="Delete doctor" (confirmed)="confirmDelete()" (cancelled)="deleting = null"></app-confirm-dialog>

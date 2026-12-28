@@ -1,0 +1,24 @@
+<button #trigger type="button" class="form-select lims-select" [id]="inputId" aria-haspopup="listbox" [attr.aria-expanded]="open" [attr.aria-label]="label ? label + ': ' + shown : null"
+  [attr.aria-describedby]="describedBy" [attr.aria-invalid]="invalid" [class.is-empty]="!value && !none" [disabled]="disabled" (click)="toggle()" (keydown)="onTriggerKey($event)">
+  <span>{{ shown }}</span>
+</button>
+<div #panel popover="manual" class="panel">
+  <ng-container *ngIf="open">
+    <ul class="options" role="listbox" [id]="inputId + '-list'" [attr.aria-label]="label || placeholder" (scroll)="scrolled(list)" (mousedown)="$event.preventDefault()" #list>
+      <li *ngIf="none && !text" role="option" data-index="-1" [id]="optionId(-1)" [attr.aria-selected]="!value" [class.is-active]="active === -1" (click)="choose(null)"><span>{{ none }}</span></li>
+      <li *ngFor="let option of options; let i = index; trackBy: trackById" role="option" [attr.data-index]="i" [id]="optionId(i)" [attr.aria-selected]="option.id === value"
+        [class.is-active]="active === i" (click)="choose(option)">
+        <span>{{ prefix }}{{ option.name }}<small *ngIf="detail(option) as text">{{ text }}</small></span>
+        <i *ngIf="option.id === value" class="fa-solid fa-check" aria-hidden="true"></i>
+      </li>
+    </ul>
+    <p class="note" role="status" *ngIf="state !== 'ready' || !options.length">
+      <ng-container *ngIf="state === 'busy'">{{ options.length ? 'Loading more…' : 'Loading…' }}</ng-container>
+      <ng-container *ngIf="state === 'ready'">{{ text.trim() ? 'Nothing matches.' : emptyText }}</ng-container>
+      <ng-container *ngIf="state === 'failed'">The list could not be loaded. <button type="button" class="again" (click)="find(options.length)">Try again</button></ng-container>
+    </p>
+  </ng-container>
+  <input #search type="text" class="form-control lims-input" placeholder="Search" maxlength="100" autocomplete="off" role="combobox" aria-expanded="true" aria-autocomplete="list"
+    [attr.aria-label]="'Search ' + (label || placeholder)" [attr.aria-controls]="inputId + '-list'" [attr.aria-activedescendant]="open && (active < 0 || options[active]) ? optionId(active) : null"
+    [(ngModel)]="text" [ngModelOptions]="{ standalone: true }" (ngModelChange)="typed()" (keydown)="onKey($event)">
+</div>

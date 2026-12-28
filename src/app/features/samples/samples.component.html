@@ -1,0 +1,102 @@
+<div [attr.inert]="dialog ? '' : null">
+  <app-breadcrumb [title]="wording.title" section="Sample Management" [subtitle]="wording.subtitle">
+    <button *ngIf="mode === 'barcode'" type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" [disabled]="!picked.size" (click)="print()">
+      <i class="fa-solid fa-print" aria-hidden="true"></i> {{ picked.size ? 'Print ' + picked.size + (picked.size === 1 ? ' label' : ' labels') : 'Print labels' }}
+    </button>
+  </app-breadcrumb>
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search or scan a sample, booking or patient" maxlength="100"
+      aria-label="Search samples" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <select *ngIf="mode !== 'rejection'" class="form-select lims-select" aria-label="Status" [(ngModel)]="status" (ngModelChange)="filtersChanged()">
+      <option value="">All statuses</option>
+      <option value="Collected">Collected</option>
+      <option value="Received">Received in lab</option>
+      <option value="Rejected">Rejected</option>
+    </select>
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'sample' : 'samples' }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+  <app-list-state [nouns]="mode === 'rejection' ? 'rejected samples' : 'samples'" icon="fa-solid fa-vials" [emptyText]="wording.empty"
+    [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length" (retry)="load()" (clear)="clearFilters()"></app-list-state>
+
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-sample>
+    <label *ngIf="mode === 'barcode'" class="picker-row">
+      <input type="checkbox" [checked]="picked.has(sample.id)" [attr.aria-label]="'Print the label of ' + sample.code" (change)="toggle(sample)"> Print
+    </label>
+    <span *ngIf="mode === 'tracking' && sample.status !== 'Rejected'" class="main-actions">
+      <button type="button" class="btn btn-lims-outline" [attr.aria-label]="'Reject ' + sample.code" (click)="askReject(sample)">Reject</button>
+      <button *ngIf="sample.status === 'Collected'" type="button" class="btn btn-lims-primary" [disabled]="busy" [attr.aria-label]="'Accept ' + sample.code" (click)="receive(sample)">Accept</button>
+    </span>
+  </ng-template>
+  <ul class="tiles is-roomy" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let sample of items; trackBy: trackById">
+      <span class="tile-icon" [style.background-color]="colorFor(sample.sampleType)"><i class="fa-solid fa-vial" aria-hidden="true"></i></span>
+      <div class="tile-text">
+        <h2>{{ sample.code }}</h2>
+        <span class="code">{{ sample.sampleType }}{{ sample.container ? ' · ' + sample.container : '' }}</span>
+      </div>
+      <app-barcode *ngIf="mode === 'barcode'" class="tile-barcode" [code]="sample.code"></app-barcode>
+      <ul class="facts">
+        <li><i class="fa-solid fa-hospital-user" aria-hidden="true"></i><span>{{ sample.patient.name }}, {{ facts(sample.patient) }}</span></li>
+        <li><i class="fa-solid fa-calendar-check" aria-hidden="true"></i><span>{{ sample.bookingCode }}</span></li>
+        <li><i class="fa-solid fa-flask" aria-hidden="true"></i><span class="clamp" [title]="sample.testNames">{{ sample.testNames }}</span></li>
+        <li><i class="fa-solid fa-clock" aria-hidden="true"></i><span>Collected {{ sample.collectedOn | date: 'd MMM, h:mm a' }} by {{ sample.collectedBy }}</span></li>
+        <li *ngIf="sample.receivedOn && mode !== 'barcode'"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>In lab {{ sample.receivedOn | date: 'd MMM, h:mm a' }} by {{ sample.receivedBy }}</span></li>
+        <li *ngIf="sample.rejectReason" class="critical"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>{{ sample.rejectReason }}{{ sample.rejectRemarks ? ': ' + sample.rejectRemarks : '' }}</span></li>
+        <li *ngIf="sample.rejectedOn"><i class="fa-solid fa-user" aria-hidden="true"></i><span>Rejected {{ sample.rejectedOn | date: 'd MMM, h:mm a' }} by {{ sample.rejectedBy }}</span></li>
+      </ul>
+      <div class="tile-foot">
+        <span class="foot-left"><app-status [status]="sample.status"></app-status></span>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: sample }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Samples">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Sample</th><th scope="col" *ngIf="mode === 'barcode'">Barcode</th><th scope="col">Patient</th><th scope="col">Booking</th><th scope="col">Tests</th><th scope="col">Collected</th><th scope="col" *ngIf="mode !== 'barcode'">In lab</th><th scope="col" *ngIf="mode !== 'barcode'">Why rejected</th><th scope="col">Status</th><th scope="col" *ngIf="mode !== 'rejection'">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let sample of items; trackBy: trackById">
+            <td class="text-nowrap"><strong>{{ sample.code }}</strong><small>{{ sample.sampleType }}{{ sample.container ? ' · ' + sample.container : '' }}</small></td>
+            <td *ngIf="mode === 'barcode'"><app-barcode class="tile-barcode" [code]="sample.code"></app-barcode></td>
+            <td>{{ sample.patient.name }}<small>{{ facts(sample.patient) }}</small></td>
+            <td class="text-nowrap">{{ sample.bookingCode }}</td>
+            <td><span class="clamp" [title]="sample.testNames ?? ''">{{ sample.testNames || '–' }}</span></td>
+            <td class="text-nowrap">{{ sample.collectedOn | date: 'd MMM, h:mm a' }}<small>by {{ sample.collectedBy }}</small></td>
+            <td class="text-nowrap" *ngIf="mode !== 'barcode'">{{ sample.receivedOn ? (sample.receivedOn | date: 'd MMM, h:mm a') : '–' }}<small *ngIf="sample.receivedOn">by {{ sample.receivedBy }}</small></td>
+            <td *ngIf="mode !== 'barcode'">{{ sample.rejectReason || '–' }}<small *ngIf="sample.rejectRemarks">{{ sample.rejectRemarks }}</small><small *ngIf="sample.rejectedOn">{{ sample.rejectedOn | date: 'd MMM, h:mm a' }} by {{ sample.rejectedBy }}</small></td>
+            <td><app-status [status]="sample.status"></app-status></td>
+            <td *ngIf="mode !== 'rejection'"><ng-container *ngTemplateOutlet="actions; context: { $implicit: sample }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+
+<div hidden>
+  <div #labels class="labels">
+    <div class="label" *ngFor="let sample of toPrint">
+      <strong>{{ sample.patient.name }}</strong>
+      <span>{{ facts(sample.patient) }} · {{ sample.bookingCode }}</span>
+      <app-barcode [code]="sample.code"></app-barcode>
+      <span class="code">{{ sample.code }}</span>
+      <span>{{ sample.sampleType }} · {{ sample.collectedOn | date: 'd MMM y, h:mm a' }}</span>
+    </div>
+  </div>
+</div>
+
+<app-dialog *ngIf="dialog === 'reject' && current" [title]="'Reject ' + current.code + '?'" [subtitle]="current.patient.name + ' · ' + current.testNames" icon="fa-solid fa-triangle-exclamation" [busy]="busy" (closed)="close()">
+  <p class="note-box">The tests go back to Sample Collection for a new sample. A rejected sample can't be used again.</p>
+  <label class="lims-form-label mt-3" for="reject-reason">Reason</label>
+  <select id="reject-reason" class="form-select lims-select w-100" [(ngModel)]="reason"><option *ngFor="let option of reasons" [value]="option">{{ option }}</option></select>
+  <label class="lims-form-label mt-3" for="reject-remarks">Remarks {{ reason === 'Other' ? '(needed)' : '(optional)' }}</label>
+  <textarea id="reject-remarks" rows="2" maxlength="300" class="form-control lims-input" [(ngModel)]="remarks"></textarea>
+  <button footer type="button" class="btn btn-lims-outline" [disabled]="busy" (click)="close()">Cancel</button>
+  <button footer type="button" class="btn btn-lims-primary" [disabled]="busy || !canReject" (click)="reject()">{{ busy ? 'Rejecting…' : 'Reject sample' }}</button>
+</app-dialog>

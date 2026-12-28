@@ -1,0 +1,73 @@
+<div [attr.inert]="formOpen ? '' : null">
+  <app-breadcrumb title="Suppliers" section="Inventory Management" subtitle="Who you buy from.">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="openForm()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add supplier</button>
+  </app-breadcrumb>
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search name, contact or mobile" aria-label="Search suppliers" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <select class="form-select lims-select" aria-label="Status" [(ngModel)]="statusFilter" (ngModelChange)="filtersChanged()"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'supplier' : 'suppliers' }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+  <app-list-state nouns="suppliers" icon="fa-solid fa-truck-field" [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length"
+    emptyText="Add a supplier before the first purchase order." (retry)="load()" (clear)="clearFilters()">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary" (click)="openForm()">Add supplier</button>
+  </app-list-state>
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-supplier>
+    <span class="actions" *ngIf="canManage">
+      <button type="button" title="Edit" [attr.aria-label]="'Edit ' + supplier.name" (click)="openForm(supplier)"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+      <button type="button" class="delete" title="Delete" [attr.aria-label]="'Delete ' + supplier.name" (click)="askDelete(supplier)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+    </span>
+  </ng-template>
+  <ul class="tiles" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let supplier of items; trackBy: trackById" [class.is-inactive]="!supplier.isActive">
+      <span class="tile-icon is-initials" [style.background-color]="colorFor(supplier.name)" aria-hidden="true">{{ initialsOf(supplier.name) }}</span>
+      <div class="tile-text"><h2>{{ supplier.name }}</h2><span class="code">{{ supplier.contactPerson }}</span></div>
+      <ul class="facts">
+        <li><i class="fa-solid fa-phone" aria-hidden="true"></i><a class="fact-link" [href]="'tel:+91' + supplier.mobileNo">{{ mobileText(supplier.mobileNo) }}</a></li>
+        <li *ngIf="supplier.email"><i class="fa-solid fa-envelope" aria-hidden="true"></i><a class="fact-link" [href]="'mailto:' + supplier.email">{{ supplier.email }}</a></li>
+        <li *ngIf="supplier.address"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span class="clamp" [title]="supplier.address">{{ supplier.address }}</span></li>
+      </ul>
+      <div class="tile-foot">
+        <span class="foot-left"><app-status [status]="supplier.isActive ? 'Active' : 'Inactive'"></app-status></span>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: supplier }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Suppliers">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Supplier</th><th scope="col">Contact person</th><th scope="col">Mobile</th><th scope="col">Email</th><th scope="col">Address</th><th scope="col">Status</th><th scope="col" *ngIf="canManage">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let supplier of items; trackBy: trackById">
+            <td><strong>{{ supplier.name }}</strong></td>
+            <td>{{ supplier.contactPerson }}</td>
+            <td><a class="fact-link text-nowrap" [href]="'tel:+91' + supplier.mobileNo">{{ mobileText(supplier.mobileNo) }}</a></td>
+            <td><a *ngIf="supplier.email" class="fact-link" [href]="'mailto:' + supplier.email">{{ supplier.email }}</a><ng-container *ngIf="!supplier.email">–</ng-container></td>
+            <td><span class="clamp" [title]="supplier.address ?? ''">{{ supplier.address || '–' }}</span></td>
+            <td><app-status [status]="supplier.isActive ? 'Active' : 'Inactive'"></app-status></td>
+            <td *ngIf="canManage"><ng-container *ngTemplateOutlet="actions; context: { $implicit: supplier }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+<app-dialog *ngIf="formOpen" [title]="editing ? 'Edit supplier' : 'Add supplier'" [subtitle]="editing ? editing.name : 'Who they are and how to reach them.'" icon="fa-solid fa-truck-field" [wide]="true" [busy]="saving" (closed)="closeForm()">
+  <form id="supplier-form" class="row g-3" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+    <app-field class="col-md-6" label="Supplier name" for="supplier-name" [needed]="true" [error]="errorFor('name')"><input id="supplier-name" type="text" class="form-control lims-input" formControlName="name" aria-required="true" aria-describedby="supplier-name-error" [attr.aria-invalid]="!!errorFor('name')"></app-field>
+    <app-field class="col-md-6" label="Contact person" for="supplier-contact" [needed]="true" [error]="errorFor('contactPerson')"><input id="supplier-contact" type="text" class="form-control lims-input" formControlName="contactPerson" aria-required="true" aria-describedby="supplier-contact-error" [attr.aria-invalid]="!!errorFor('contactPerson')"></app-field>
+    <app-field class="col-md-6" label="Mobile number" for="supplier-mobile" [needed]="true" [error]="errorFor('mobileNo')"><input id="supplier-mobile" type="tel" class="form-control lims-input" placeholder="98765 43210" formControlName="mobileNo" aria-required="true" aria-describedby="supplier-mobile-error" [attr.aria-invalid]="!!errorFor('mobileNo')"></app-field>
+    <app-field class="col-md-6" label="Email" for="supplier-email" [optional]="true" [error]="errorFor('email')"><input id="supplier-email" type="text" inputmode="email" class="form-control lims-input" formControlName="email" aria-describedby="supplier-email-error" [attr.aria-invalid]="!!errorFor('email')"></app-field>
+    <app-field class="col-md-8" label="Address" for="supplier-address" [optional]="true" [error]="errorFor('address')"><textarea id="supplier-address" rows="2" class="form-control lims-input" formControlName="address" aria-describedby="supplier-address-error"></textarea></app-field>
+    <app-field class="col-md-4" label="Status" for="supplier-status"><select id="supplier-status" class="form-select lims-select w-100" formControlName="isActive"><option [ngValue]="true">Active</option><option [ngValue]="false">Inactive</option></select></app-field>
+  </form>
+  <button footer type="button" class="btn btn-lims-outline" [disabled]="saving" (click)="closeForm()">Cancel</button>
+  <button footer type="submit" form="supplier-form" class="btn btn-lims-primary" [disabled]="saving">{{ saving ? 'Saving…' : 'Save supplier' }}</button>
+</app-dialog>
+<app-confirm-dialog *ngIf="deleting" [title]="'Delete ' + deleting.name + '?'" [busy]="deleteBusy" message="The supplier will be removed for everyone in your lab. If you only stopped buying from them, set them to Inactive instead."
+  confirmLabel="Delete supplier" (confirmed)="confirmDelete()" (cancelled)="deleting = null"></app-confirm-dialog>

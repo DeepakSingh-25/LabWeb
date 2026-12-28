@@ -1,0 +1,32 @@
+/* --tone paints the slice and its line; the label uses a deeper mix of it so small text stays readable. */
+:host { --ink-mix: #0b1b33; display: block; }
+:host-context([data-theme="dark"]) { --ink-mix: #ffffff; }
+
+svg { display: block; width: 100%; max-width: 470px; margin: 0 auto; }
+
+.tone-blue { --tone: #1264c8; }
+.tone-amber { --tone: #cc8400; }
+.tone-green { --tone: #15803d; }
+.tone-violet { --tone: #7c3aed; }
+.tone-magenta { --tone: #c2417c; }
+.tone-slate { --tone: #475569; }
+.tone-grey { --tone: #94a3b8; }
+:host-context([data-theme="dark"]) .tone-blue { --tone: #4c93ea; }
+:host-context([data-theme="dark"]) .tone-amber { --tone: #c98f16; }
+:host-context([data-theme="dark"]) .tone-violet { --tone: #9b6bf2; }
+:host-context([data-theme="dark"]) .tone-magenta { --tone: #d65f96; }
+:host-context([data-theme="dark"]) .tone-slate,
+:host-context([data-theme="dark"]) .tone-grey { --tone: #cbd5e1; }
+
+.ring circle { fill: none; stroke: var(--tone); transition: opacity .15s; }
+.ring:hover circle:not(:hover) { opacity: .45; }
+
+.label polyline { fill: none; stroke: var(--tone); stroke-width: 1.6; stroke-linejoin: round; }
+.label text { fill: color-mix(in srgb, var(--tone) 66%, var(--ink-mix)); }
+.label .name { font-size: 13px; font-weight: 600; }
+.label .value { font-size: 18px; font-weight: 700; }
+.label .share { fill: var(--lims-text-muted); font-size: 11.5px; font-weight: 500; }
+@media (max-width: 480px) {
+  .label .name { font-size: 14px; }
+  .label .share { font-size: 13px; }
+}

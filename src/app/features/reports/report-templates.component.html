@@ -1,0 +1,93 @@
+<div [attr.inert]="formOpen ? '' : null">
+  <app-breadcrumb title="Report Templates" section="Report Management" subtitle="How printed reports look, for all tests or for one category.">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="openForm()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add template</button>
+  </app-breadcrumb>
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search templates" aria-label="Search templates" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'template' : 'templates' }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+  <app-list-state nouns="templates" icon="fa-solid fa-file-lines" [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length"
+    emptyText="Reports already print with your lab profile. Add a template to change the header, footer or signature." (retry)="load()" (clear)="clearFilters()">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary" (click)="openForm()">Add template</button>
+  </app-list-state>
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-template>
+    <span class="actions" *ngIf="canManage">
+      <button type="button" title="Edit" [attr.aria-label]="'Edit ' + template.name" (click)="openForm(template)"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+      <button type="button" class="delete" title="Delete" [attr.aria-label]="'Delete ' + template.name" (click)="askDelete(template)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+    </span>
+  </ng-template>
+  <ul class="tiles" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let template of items; trackBy: trackById" [class.is-inactive]="!template.isActive">
+      <span class="tile-icon" [style.background-color]="colorFor(template.name)"><i class="fa-solid fa-file-lines" aria-hidden="true"></i></span>
+      <div class="tile-text"><h2>{{ template.name }}</h2><span class="code">{{ template.categoryName || 'All other categories' }}</span></div>
+      <ul class="facts">
+        <li><i class="fa-solid fa-file" aria-hidden="true"></i><span>{{ template.pageSize }}{{ template.showLogo ? ', with logo' : ', no logo' }}</span></li>
+        <li><i class="fa-solid fa-signature" aria-hidden="true"></i><span class="clamp">{{ template.showSignature ? (template.signatureText || 'Name of who approved') : 'No signature' }}</span></li>
+        <li *ngIf="template.footerText"><i class="fa-solid fa-align-left" aria-hidden="true"></i><span class="clamp" [title]="template.footerText">{{ template.footerText }}</span></li>
+      </ul>
+      <div class="tile-foot">
+        <span class="foot-left"><app-status [status]="template.isActive ? 'Active' : 'Inactive'"></app-status></span>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: template }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Report templates">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Template</th><th scope="col">Category</th><th scope="col">Page</th><th scope="col">Logo</th><th scope="col">Signature</th><th scope="col">Footer</th><th scope="col">Status</th><th scope="col" *ngIf="canManage">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let template of items; trackBy: trackById">
+            <td><strong>{{ template.name }}</strong></td>
+            <td>{{ template.categoryName || 'All other categories' }}</td>
+            <td>{{ template.pageSize }}</td>
+            <td>{{ template.showLogo ? 'Yes' : 'No' }}</td>
+            <td><span class="clamp">{{ template.showSignature ? (template.signatureText || 'Name of who approved') : 'No signature' }}</span></td>
+            <td><span class="clamp" [title]="template.footerText ?? ''">{{ template.footerText || '–' }}</span></td>
+            <td><app-status [status]="template.isActive ? 'Active' : 'Inactive'"></app-status></td>
+            <td *ngIf="canManage"><ng-container *ngTemplateOutlet="actions; context: { $implicit: template }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+<app-dialog *ngIf="formOpen" [title]="editing ? 'Edit template' : 'Add template'" subtitle="Used when an approved report is printed." icon="fa-solid fa-file-lines" [wide]="true" [busy]="saving" (closed)="closeForm()">
+  <form id="template-form" class="row g-3" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+    <app-field class="col-md-6" label="Template name" for="template-name" [needed]="true" [error]="errorFor('name')">
+      <input id="template-name" type="text" class="form-control lims-input" placeholder="Standard report" formControlName="name" aria-required="true" aria-describedby="template-name-error" [attr.aria-invalid]="!!errorFor('name')">
+    </app-field>
+    <app-field class="col-md-6" label="For tests in" for="template-category">
+      <app-lookup inputId="template-category" label="For tests in" kind="test-categories" none="All other categories" [noneValue]="null" [knownName]="editing?.categoryName ?? null" formControlName="categoryId"></app-lookup>
+    </app-field>
+    <app-field class="col-md-6" label="Page size" for="template-size">
+      <select id="template-size" class="form-select lims-select w-100" formControlName="pageSize"><option value="A4">A4</option><option value="A5">A5</option></select>
+    </app-field>
+    <app-field class="col-md-6" label="Status" for="template-status">
+      <select id="template-status" class="form-select lims-select w-100" formControlName="isActive"><option [ngValue]="true">Active</option><option [ngValue]="false">Inactive</option></select>
+    </app-field>
+    <app-field class="col-12" label="Text under the letterhead" for="template-header" [optional]="true" [error]="errorFor('headerText')">
+      <textarea id="template-header" rows="2" class="form-control lims-input" formControlName="headerText" aria-describedby="template-header-error"></textarea>
+    </app-field>
+    <app-field class="col-12" label="Footer" for="template-footer" [optional]="true" [error]="errorFor('footerText')">
+      <textarea id="template-footer" rows="2" class="form-control lims-input" placeholder="Please discuss these results with your doctor." formControlName="footerText" aria-describedby="template-footer-error"></textarea>
+    </app-field>
+    <div class="col-md-6">
+      <label class="switch-row"><input type="checkbox" formControlName="showLogo"><span><strong>Show the logo</strong><small>It comes from Laboratory Profile.</small></span></label>
+      <label class="switch-row"><input type="checkbox" formControlName="showSignature"><span><strong>Show a signature line</strong></span></label>
+    </div>
+    <app-field class="col-md-6" label="Signature text" for="template-signature" [optional]="true" [error]="errorFor('signatureText')">
+      <textarea id="template-signature" rows="3" class="form-control lims-input" placeholder="Dr. Meera Rao, MD Pathology" formControlName="signatureText" aria-describedby="template-signature-error"></textarea>
+      <p class="hint">Left empty, the name of the person who approved is printed.</p>
+    </app-field>
+  </form>
+  <button footer type="button" class="btn btn-lims-outline" [disabled]="saving" (click)="closeForm()">Cancel</button>
+  <button footer type="submit" form="template-form" class="btn btn-lims-primary" [disabled]="saving">{{ saving ? 'Saving…' : 'Save template' }}</button>
+</app-dialog>
+<app-confirm-dialog *ngIf="deleting" [title]="'Delete ' + deleting.name + '?'" [busy]="deleteBusy" message="Reports that used it will print with your lab profile only."
+  confirmLabel="Delete template" (confirmed)="confirmDelete()" (cancelled)="deleting = null"></app-confirm-dialog>

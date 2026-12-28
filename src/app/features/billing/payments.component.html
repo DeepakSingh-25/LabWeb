@@ -1,0 +1,66 @@
+<div [attr.inert]="dialog ? '' : null">
+  <app-breadcrumb [title]="refunds ? 'Refunds' : 'Payments'" section="Billing Management"
+    [subtitle]="refunds ? 'Money given back on cancelled or reduced bookings.' : 'Money received, newest first.'">
+    <button *ngIf="canAdd" type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="openPicker()">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> {{ refunds ? 'New refund' : 'New payment' }}
+    </button>
+  </app-breadcrumb>
+
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search receipt, invoice or patient" maxlength="100"
+      [attr.aria-label]="refunds ? 'Search refunds' : 'Search payments'" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <label class="date-label">From <input type="date" class="form-control lims-input" [(ngModel)]="from" (ngModelChange)="filtersChanged()"></label>
+    <label class="date-label">To <input type="date" class="form-control lims-input" [(ngModel)]="to" (ngModelChange)="filtersChanged()"></label>
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ refunds ? (total === 1 ? 'refund' : 'refunds') : (total === 1 ? 'payment' : 'payments') }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+  </div>
+
+  <app-list-state [nouns]="refunds ? 'refunds' : 'payments'" [icon]="refunds ? 'fa-solid fa-money-bill-transfer' : 'fa-solid fa-credit-card'"
+    [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length"
+    [emptyText]="refunds ? 'When a paid booking is cancelled, its money can be given back here.' : 'Payments taken with a booking show here too.'"
+    (retry)="load()" (clear)="clearFilters()"></app-list-state>
+
+  <div class="lims-card table-card" *ngIf="items.length">
+    <div class="lims-table-wrap" tabindex="0" role="region" [attr.aria-label]="refunds ? 'Refunds' : 'Payments'">
+      <table class="lims-table">
+        <thead><tr><th>Date</th><th>{{ refunds ? 'Refund' : 'Receipt' }}</th><th>Patient</th><th>Invoice</th><th>Method</th><th *ngIf="refunds">Reason</th><th class="num">Amount</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+          <tr *ngFor="let payment of items; trackBy: trackById">
+            <td>{{ payment.paidOn | date: 'd MMM y' }}</td>
+            <td>{{ payment.code }}</td>
+            <td>{{ payment.patientName }}</td>
+            <td>{{ payment.invoiceCode }}</td>
+            <td>{{ payment.method }}<span class="muted" *ngIf="payment.reference"> · {{ payment.reference }}</span></td>
+            <td *ngIf="refunds">{{ payment.reason }}</td>
+            <td class="num"><strong>{{ rupees(payment.amount) }}</strong></td>
+            <td><span class="actions"><button type="button" title="Invoice" [attr.aria-label]="'Open ' + payment.invoiceCode" (click)="open('invoice', payment)"><i class="fa-solid fa-print" aria-hidden="true"></i></button></span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+
+<app-dialog *ngIf="dialog === 'pick'" [title]="refunds ? 'Which invoice is refunded?' : 'Which invoice is paid?'" icon="fa-solid fa-receipt" (closed)="close()">
+  <input type="search" class="form-control lims-input" placeholder="Search invoice, patient or mobile" aria-label="Search invoices" maxlength="100"
+    [(ngModel)]="invoiceSearch" (ngModelChange)="findInvoices()">
+  <ul class="picker-list" *ngIf="invoicesState === 'ready' && invoices.length">
+    <li *ngFor="let invoice of invoices">
+      <button type="button" class="pick" (click)="choose(invoice)">
+        <span>{{ invoice.patient.name }} <small>{{ invoice.invoiceCode }} · {{ invoice.bookingDate | date: 'd MMM y' }}</small></span>
+        <strong>{{ rupees(refunds ? invoice.refundable : invoice.balance) }}</strong>
+      </button>
+    </li>
+  </ul>
+  <p class="picker-note" role="status">
+    <ng-container *ngIf="invoicesState === 'busy'">Loading…</ng-container>
+    <ng-container *ngIf="invoicesState === 'failed'">The invoices could not be loaded. <button type="button" class="add-link" (click)="findInvoices(0)">Try again</button></ng-container>
+    <ng-container *ngIf="invoicesState === 'ready' && !invoices.length">{{ refunds ? 'No invoice has money to refund. Cancel the booking or lower its bill first.' : 'No unpaid invoice found.' }}</ng-container>
+  </p>
+  <button footer type="button" class="btn btn-lims-outline" (click)="close()">Close</button>
+</app-dialog>
+<app-payment-dialog *ngIf="dialog === 'payment' && booking" [booking]="booking" [refund]="refunds" (closed)="close()" (saved)="done($event)"></app-payment-dialog>
+<app-invoice-dialog *ngIf="dialog === 'invoice' && current" [bookingId]="current.bookingId" (closed)="close()"></app-invoice-dialog>

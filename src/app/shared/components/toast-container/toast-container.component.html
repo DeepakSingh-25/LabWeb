@@ -1,0 +1,12 @@
+<div class="position-fixed top-0 end-0 p-3 d-flex flex-column gap-2" style="z-index: 2100; max-width: 360px; width: 100%;">
+  <div *ngFor="let toast of (toastService.toasts$ | async)"
+    class="lims-card p-3 d-flex align-items-start justify-content-between gap-2"
+    [style.borderLeftWidth]="'4px'"
+    [style.borderLeftColor]="toast.type === 'success' ? 'var(--lims-success)' : toast.type === 'warning' ? 'var(--lims-warning)' : toast.type === 'danger' ? 'var(--lims-danger)' : 'var(--lims-info)'">
+    <div class="min-w-0">
+      <div class="fw-bold" style="font-size: 0.84rem; color: var(--lims-text);">{{ toast.title }}</div>
+      <div style="font-size: 0.78rem; color: var(--lims-text-muted);">{{ toast.message }}</div>
+    </div>
+    <button type="button" class="btn-close btn-sm" (click)="toastService.dismiss(toast.id)" aria-label="Close"></button>
+  </div>
+</div>

@@ -1,0 +1,164 @@
+<div [attr.inert]="formOpen ? '' : null">
+  <app-breadcrumb title="Packages" section="Package Management" subtitle="Tests sold together at one price.">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="openForm()">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> Add package
+    </button>
+  </app-breadcrumb>
+
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search package, code or test"
+      aria-label="Search packages" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <select class="form-select lims-select" aria-label="Status" [(ngModel)]="statusFilter" (ngModelChange)="filtersChanged()">
+      <option value="">All statuses</option>
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+    </select>
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'package' : 'packages' }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+
+  <app-list-state nouns="packages" icon="fa-solid fa-box-open" [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length"
+    [emptyText]="canManage ? 'Put a few tests together at one price, for example Full Body Checkup.' : 'Your lab owner can add them.'" (retry)="load()" (clear)="clearFilters()">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary" (click)="openForm()">Add package</button>
+  </app-list-state>
+
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-item>
+    <span class="actions" *ngIf="canManage">
+      <button type="button" title="Edit" [attr.aria-label]="'Edit ' + item.name" (click)="openForm(item)">
+        <i class="fa-solid fa-pen" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="delete" title="Delete" [attr.aria-label]="'Delete ' + item.name" (click)="askDelete(item)">
+        <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+      </button>
+    </span>
+  </ng-template>
+  <ul class="tiles is-roomy" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let item of items; trackBy: trackById" [class.is-inactive]="!item.isActive">
+      <span class="tile-icon" [style.background-color]="colorFor(item.code)"><i class="fa-solid fa-box-open" aria-hidden="true"></i></span>
+      <div class="tile-text">
+        <h2>{{ item.name }}</h2>
+        <span class="code">{{ item.code }} · {{ item.tests.length }} {{ item.tests.length === 1 ? 'test' : 'tests' }}</span>
+      </div>
+      <ul class="facts">
+        <li><i class="fa-solid fa-vial" aria-hidden="true"></i><span class="clamp" [title]="testNames(item)">{{ testNames(item) }}</span></li>
+        <li *ngIf="stopped(item) as names" class="critical"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span class="clamp" [title]="names">No longer offered: {{ names }}</span></li>
+        <li><i class="fa-solid fa-tag" aria-hidden="true"></i><span>{{ comparison(item.price, item.tests) }}</span></li>
+        <li *ngIf="item.validityDays"><i class="fa-solid fa-clock" aria-hidden="true"></i><span>Use within {{ item.validityDays }} {{ item.validityDays === 1 ? 'day' : 'days' }}</span></li>
+        <li *ngIf="item.description"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span class="clamp" [title]="item.description">{{ item.description }}</span></li>
+      </ul>
+      <div class="tile-foot">
+        <span class="foot-left">
+          <span class="price">{{ rupees(item.price) }}</span>
+          <span class="lims-badge" [ngClass]="item.isActive ? 'lims-tone-success' : 'inactive'">{{ item.isActive ? 'Active' : 'Inactive' }}</span>
+        </span>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: item }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Packages">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Package</th><th scope="col">Code</th><th scope="col">Tests</th><th scope="col">Use within</th><th scope="col" class="num">Price</th><th scope="col">Compared</th><th scope="col">Status</th><th scope="col" *ngIf="canManage">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let item of items; trackBy: trackById">
+            <td><strong>{{ item.name }}</strong><small class="clamp" *ngIf="item.description" [title]="item.description">{{ item.description }}</small></td>
+            <td class="text-nowrap">{{ item.code }}</td>
+            <td><span class="clamp" [title]="testNames(item)">{{ testNames(item) }}</span><small class="due" *ngIf="stopped(item) as names">No longer offered: {{ names }}</small></td>
+            <td class="text-nowrap">{{ item.validityDays ? item.validityDays + (item.validityDays === 1 ? ' day' : ' days') : 'Any time' }}</td>
+            <td class="num"><strong>{{ rupees(item.price) }}</strong></td>
+            <td>{{ comparison(item.price, item.tests) }}</td>
+            <td><app-status [status]="item.isActive ? 'Active' : 'Inactive'"></app-status></td>
+            <td *ngIf="canManage"><ng-container *ngTemplateOutlet="actions; context: { $implicit: item }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+
+<div class="lims-overlay-backdrop" *ngIf="formOpen" (click)="onBackdrop()"></div>
+<div class="lims-modal-shell" *ngIf="formOpen">
+  <div class="lims-modal-dialog form-box is-wide" role="dialog" aria-modal="true" aria-labelledby="package-form-title">
+    <div class="lims-drawer-header">
+      <div class="lims-drawer-header-left">
+        <span class="lims-drawer-icon"><i class="fa-solid fa-box-open" aria-hidden="true"></i></span>
+        <div class="lims-drawer-header-text">
+          <h2 id="package-form-title" class="lims-drawer-title">{{ editing ? 'Edit package' : 'Add package' }}</h2>
+          <p class="lims-drawer-subtitle">{{ editing ? editing.name : 'Choose the tests, then set one price for all of them.' }}</p>
+        </div>
+      </div>
+      <button type="button" class="lims-drawer-close" (click)="closeForm()" aria-label="Close">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="lims-drawer-body">
+      <form id="package-form" class="row g-3" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+        <div class="col-md-4">
+          <label class="lims-form-label" for="package-code">Package code <span class="needed" aria-hidden="true">*</span></label>
+          <input #firstField id="package-code" type="text" class="form-control lims-input code-input" placeholder="PKG-FULL" formControlName="code"
+            aria-required="true" aria-describedby="package-code-error" [attr.aria-invalid]="!!errorFor('code')">
+          <span id="package-code-error" class="lims-form-error" aria-live="polite">{{ errorFor('code') }}</span>
+        </div>
+        <div class="col-md-8">
+          <label class="lims-form-label" for="package-name">Package name <span class="needed" aria-hidden="true">*</span></label>
+          <input id="package-name" type="text" class="form-control lims-input" placeholder="Full Body Checkup" formControlName="name"
+            aria-required="true" aria-describedby="package-name-error" [attr.aria-invalid]="!!errorFor('name')">
+          <span id="package-name-error" class="lims-form-error" aria-live="polite">{{ errorFor('name') }}</span>
+        </div>
+
+        <div class="col-12" role="group" aria-labelledby="package-tests-label" aria-describedby="package-tests-error">
+          <div class="picker-head">
+            <span id="package-tests-label" class="lims-form-label">Tests in this package <span class="needed" aria-hidden="true">*</span></span>
+            <span class="picker-count" role="status">{{ form.controls.testIds.value.length }} selected</span>
+          </div>
+          <app-lookup-picker [kinds]="['tests']" [chosen]="chosen" [known]="known" placeholder="Find a test by name or code"
+            emptyText="There are no active tests yet. Add them in Test Master first." (toggled)="toggle($event)"></app-lookup-picker>
+          <span id="package-tests-error" class="lims-form-error" aria-live="polite">{{ errorFor('testIds') }}</span>
+        </div>
+
+        <div class="col-md-4">
+          <label class="lims-form-label" for="package-price">Package price (₹) <span class="needed" aria-hidden="true">*</span></label>
+          <input id="package-price" type="text" inputmode="decimal" class="form-control lims-input" placeholder="999" formControlName="price"
+            aria-required="true" aria-describedby="package-price-error package-price-hint" [attr.aria-invalid]="!!errorFor('price')">
+          <span id="package-price-hint" class="hint">{{ priceHint }}</span>
+          <span id="package-price-error" class="lims-form-error" aria-live="polite">{{ errorFor('price') }}</span>
+        </div>
+        <div class="col-md-4">
+          <label class="lims-form-label" for="package-days">Use within days (optional)</label>
+          <input id="package-days" type="text" inputmode="numeric" class="form-control lims-input" placeholder="30" formControlName="validityDays"
+            aria-describedby="package-days-error package-days-hint" [attr.aria-invalid]="!!errorFor('validityDays')">
+          <span id="package-days-hint" class="hint">Counted from the day it is bought.</span>
+          <span id="package-days-error" class="lims-form-error" aria-live="polite">{{ errorFor('validityDays') }}</span>
+        </div>
+        <div class="col-md-4">
+          <label class="lims-form-label" for="package-status">Status</label>
+          <select id="package-status" class="form-select lims-select w-100" formControlName="isActive">
+            <option [ngValue]="true">Active</option>
+            <option [ngValue]="false">Inactive</option>
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="lims-form-label" for="package-description">Description (optional)</label>
+          <textarea id="package-description" rows="2" class="form-control lims-input" placeholder="Who it is for, or how to prepare" formControlName="description"
+            aria-describedby="package-description-error" [attr.aria-invalid]="!!errorFor('description')"></textarea>
+          <span id="package-description-error" class="lims-form-error" aria-live="polite">{{ errorFor('description') }}</span>
+        </div>
+      </form>
+    </div>
+
+    <div class="lims-drawer-footer">
+      <button type="button" class="btn btn-lims-outline" [disabled]="saving" (click)="closeForm()">Cancel</button>
+      <button type="submit" form="package-form" class="btn btn-lims-primary" [disabled]="saving">{{ saving ? 'Saving…' : 'Save package' }}</button>
+    </div>
+  </div>
+</div>
+
+<app-confirm-dialog *ngIf="deleting" [title]="'Delete ' + deleting.name + '?'" [busy]="deleteBusy"
+  message="The package will be removed for everyone in your lab. Its tests stay. To only stop selling it, set it to Inactive instead."
+  confirmLabel="Delete package" (confirmed)="confirmDelete()" (cancelled)="deleting = null"></app-confirm-dialog>

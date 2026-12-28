@@ -1,0 +1,188 @@
+<div [attr.inert]="formOpen ? '' : null">
+  <app-breadcrumb title="Test Master" section="Test Management" subtitle="Every test your lab does, with its price, sample and report time.">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="openForm()">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> Add test
+    </button>
+  </app-breadcrumb>
+
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search test, code, category or sample"
+      aria-label="Search tests" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <app-lookup kind="test-categories" label="Category" none="All categories" [includeInactive]="true" [(ngModel)]="categoryFilter" (ngModelChange)="filtersChanged()"
+      (missing)="categoryFilter = ''; filtersChanged()"></app-lookup>
+    <select class="form-select lims-select" aria-label="Status" [(ngModel)]="statusFilter" (ngModelChange)="filtersChanged()">
+      <option value="">All statuses</option>
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+    </select>
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'test' : 'tests' }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+
+  <app-list-state nouns="tests" icon="fa-solid fa-vial" [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length"
+    [emptyText]="canManage ? 'Every test belongs to a category, for example Hematology. Add the category first, then the test.' : 'Your lab owner can add them.'" (retry)="load()" (clear)="clearFilters()">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary" (click)="openForm()">Add test</button>
+    <a *ngIf="canManage" class="btn btn-lims-outline ms-2" routerLink="/tests/categories">Go to Test Categories</a>
+  </app-list-state>
+
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-test>
+    <span class="actions" *ngIf="canManage">
+      <button type="button" title="Edit" [attr.aria-label]="'Edit ' + test.name" (click)="openForm(test)">
+        <i class="fa-solid fa-pen" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="delete" title="Delete" [attr.aria-label]="'Delete ' + test.name" (click)="askDelete(test)">
+        <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+      </button>
+    </span>
+  </ng-template>
+  <ul class="tiles" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let test of items; trackBy: trackById" [class.is-inactive]="!test.isActive">
+      <span class="tile-icon" [style.background-color]="look(test).color">
+        <i class="fa-solid" [ngClass]="look(test).icon" aria-hidden="true"></i>
+      </span>
+      <div class="tile-text">
+        <h2>{{ test.name }}</h2>
+        <span class="code">{{ test.code }} · {{ test.categoryName }}</span>
+      </div>
+      <ul class="facts">
+        <li><i class="fa-solid fa-vial" aria-hidden="true"></i><span>{{ test.sampleType }}{{ test.container ? ', ' + test.container : '' }}</span></li>
+        <li *ngIf="test.turnaroundHours"><i class="fa-solid fa-clock" aria-hidden="true"></i><span>Report in {{ timeText(test.turnaroundHours) }}</span></li>
+        <li>
+          <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+          <a class="fact-link" routerLink="/tests/parameters" [queryParams]="{ test: test.id }">
+            {{ test.parameterCount }} {{ test.parameterCount === 1 ? 'parameter' : 'parameters' }}
+          </a>
+        </li>
+        <li *ngIf="test.preparation"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span class="clamp" [title]="test.preparation">{{ test.preparation }}</span></li>
+      </ul>
+      <div class="tile-foot">
+        <span class="foot-left">
+          <span class="price">{{ priceText(test) }}</span>
+          <span class="lims-badge" [ngClass]="test.isActive ? 'lims-tone-success' : 'inactive'">{{ test.isActive ? 'Active' : 'Inactive' }}</span>
+        </span>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: test }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Tests">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Test</th><th scope="col">Code</th><th scope="col">Category</th><th scope="col">Sample</th><th scope="col">Report in</th><th scope="col" class="num">Parameters</th><th scope="col" class="num">Price</th><th scope="col">Status</th><th scope="col" *ngIf="canManage">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let test of items; trackBy: trackById">
+            <td><strong>{{ test.name }}</strong><small class="clamp" *ngIf="test.preparation" [title]="test.preparation">{{ test.preparation }}</small></td>
+            <td class="text-nowrap">{{ test.code }}</td>
+            <td>{{ test.categoryName }}</td>
+            <td>{{ test.sampleType }}{{ test.container ? ', ' + test.container : '' }}</td>
+            <td class="text-nowrap">{{ test.turnaroundHours ? timeText(test.turnaroundHours) : '–' }}</td>
+            <td class="num"><a class="fact-link" routerLink="/tests/parameters" [queryParams]="{ test: test.id }" [attr.aria-label]="test.parameterCount + ' parameters of ' + test.name">{{ test.parameterCount }}</a></td>
+            <td class="num"><strong>{{ priceText(test) }}</strong></td>
+            <td><app-status [status]="test.isActive ? 'Active' : 'Inactive'"></app-status></td>
+            <td *ngIf="canManage"><ng-container *ngTemplateOutlet="actions; context: { $implicit: test }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+
+<div class="lims-overlay-backdrop" *ngIf="formOpen" (click)="onBackdrop()"></div>
+<div class="lims-modal-shell" *ngIf="formOpen">
+  <div class="lims-modal-dialog form-box is-wide" role="dialog" aria-modal="true" aria-labelledby="test-form-title">
+    <div class="lims-drawer-header">
+      <div class="lims-drawer-header-left">
+        <span class="lims-drawer-icon"><i class="fa-solid fa-vial" aria-hidden="true"></i></span>
+        <div class="lims-drawer-header-text">
+          <h2 id="test-form-title" class="lims-drawer-title">{{ editing ? 'Edit test' : 'Add test' }}</h2>
+          <p class="lims-drawer-subtitle">{{ editing ? editing.name : 'Price, sample and report time of one test.' }}</p>
+        </div>
+      </div>
+      <button type="button" class="lims-drawer-close" (click)="closeForm()" aria-label="Close">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="lims-drawer-body">
+      <form id="test-form" class="row g-3" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+        <div class="col-md-4">
+          <label class="lims-form-label" for="test-code">Test code <span class="needed" aria-hidden="true">*</span></label>
+          <input #firstField id="test-code" type="text" class="form-control lims-input code-input" placeholder="CBC" formControlName="code"
+            aria-required="true" aria-describedby="test-code-error" [attr.aria-invalid]="!!errorFor('code')">
+          <span id="test-code-error" class="lims-form-error" aria-live="polite">{{ errorFor('code') }}</span>
+        </div>
+        <div class="col-md-8">
+          <label class="lims-form-label" for="test-name">Test name <span class="needed" aria-hidden="true">*</span></label>
+          <input id="test-name" type="text" class="form-control lims-input" placeholder="Complete Blood Count" formControlName="name"
+            aria-required="true" aria-describedby="test-name-error" [attr.aria-invalid]="!!errorFor('name')">
+          <span id="test-name-error" class="lims-form-error" aria-live="polite">{{ errorFor('name') }}</span>
+        </div>
+        <div class="col-md-4">
+          <label class="lims-form-label" for="test-category">Category <span class="needed" aria-hidden="true">*</span></label>
+          <app-lookup inputId="test-category" label="Category" kind="test-categories" placeholder="Select" [knownName]="editing?.categoryName ?? null" formControlName="categoryId"
+            emptyText="There are no active categories. Add one in Test Categories first." describedBy="test-category-error" [invalid]="!!errorFor('categoryId')"></app-lookup>
+          <span id="test-category-error" class="lims-form-error" aria-live="polite">{{ errorFor('categoryId') }}</span>
+        </div>
+        <div class="col-md-4">
+          <label class="lims-form-label" for="test-sample">Sample type <span class="needed" aria-hidden="true">*</span></label>
+          <select id="test-sample" class="form-select lims-select w-100" formControlName="sampleType"
+            aria-required="true" aria-describedby="test-sample-error" [attr.aria-invalid]="!!errorFor('sampleType')">
+            <option value="">Select</option>
+            <option *ngFor="let sample of sampleTypes" [value]="sample">{{ sample }}</option>
+          </select>
+          <span id="test-sample-error" class="lims-form-error" aria-live="polite">{{ errorFor('sampleType') }}</span>
+        </div>
+        <div class="col-md-4">
+          <label class="lims-form-label" for="test-container">Container (optional)</label>
+          <input id="test-container" type="text" class="form-control lims-input" placeholder="EDTA tube" formControlName="container"
+            aria-describedby="test-container-error" [attr.aria-invalid]="!!errorFor('container')">
+          <span id="test-container-error" class="lims-form-error" aria-live="polite">{{ errorFor('container') }}</span>
+        </div>
+        <div class="col-md-4">
+          <label class="lims-form-label" for="test-price">Price (₹) <span class="needed" aria-hidden="true">*</span></label>
+          <input id="test-price" type="text" inputmode="decimal" class="form-control lims-input" placeholder="350" formControlName="price"
+            aria-required="true" aria-describedby="test-price-error" [attr.aria-invalid]="!!errorFor('price')">
+          <span id="test-price-error" class="lims-form-error" aria-live="polite">{{ errorFor('price') }}</span>
+        </div>
+        <div class="col-md-4">
+          <label class="lims-form-label" for="test-time">Report ready in (optional)</label>
+          <div class="joined">
+            <input id="test-time" type="text" inputmode="numeric" class="form-control lims-input" placeholder="6" formControlName="time"
+              aria-describedby="test-time-error" [attr.aria-invalid]="!!errorFor('time')">
+            <select class="form-select lims-select" formControlName="timeUnit" aria-label="Hours or days">
+              <option value="hours">Hours</option>
+              <option value="days">Days</option>
+            </select>
+          </div>
+          <span id="test-time-error" class="lims-form-error" aria-live="polite">{{ errorFor('time') }}</span>
+        </div>
+        <div class="col-md-4">
+          <label class="lims-form-label" for="test-status">Status</label>
+          <select id="test-status" class="form-select lims-select w-100" formControlName="isActive">
+            <option [ngValue]="true">Active</option>
+            <option [ngValue]="false">Inactive</option>
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="lims-form-label" for="test-preparation">Patient preparation (optional)</label>
+          <textarea id="test-preparation" rows="2" class="form-control lims-input" placeholder="Fasting for 10 to 12 hours" formControlName="preparation"
+            aria-describedby="test-preparation-error" [attr.aria-invalid]="!!errorFor('preparation')"></textarea>
+          <span id="test-preparation-error" class="lims-form-error" aria-live="polite">{{ errorFor('preparation') }}</span>
+        </div>
+      </form>
+    </div>
+
+    <div class="lims-drawer-footer">
+      <button type="button" class="btn btn-lims-outline" [disabled]="saving" (click)="closeForm()">Cancel</button>
+      <button type="submit" form="test-form" class="btn btn-lims-primary" [disabled]="saving">{{ saving ? 'Saving…' : 'Save test' }}</button>
+    </div>
+  </div>
+</div>
+
+<app-confirm-dialog *ngIf="deleting" [title]="'Delete ' + deleting.name + '?'" [busy]="deleteBusy"
+  [message]="deleteMessage(deleting)"
+  confirmLabel="Delete test" (confirmed)="confirmDelete()" (cancelled)="deleting = null"></app-confirm-dialog>

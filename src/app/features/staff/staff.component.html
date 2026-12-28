@@ -1,0 +1,76 @@
+<div [attr.inert]="formOpen ? '' : null">
+  <app-breadcrumb title="Staff List" section="Staff Management" subtitle="Everyone who can sign in to your lab, and what they may do.">
+    <button type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="openForm()"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Add staff</button>
+  </app-breadcrumb>
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search name, email or mobile" aria-label="Search staff" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <select class="form-select lims-select" aria-label="Role" [(ngModel)]="role" (ngModelChange)="filtersChanged()"><option value="">All roles</option><option *ngFor="let name of roles" [value]="name">{{ name }}</option></select>
+    <select class="form-select lims-select" aria-label="Status" [(ngModel)]="statusFilter" (ngModelChange)="filtersChanged()"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'person' : 'people' }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+  <app-list-state nouns="staff" icon="fa-solid fa-users" [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length" (retry)="load()" (clear)="clearFilters()"></app-list-state>
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-person>
+    <span class="actions"><button type="button" title="Edit" [attr.aria-label]="'Edit ' + person.name" (click)="openForm(person)"><i class="fa-solid fa-pen" aria-hidden="true"></i></button></span>
+  </ng-template>
+  <ul class="tiles" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let person of items; trackBy: trackById" [class.is-inactive]="!person.isActive">
+      <span class="tile-icon is-initials" [style.background-color]="colorFor(person.id)" aria-hidden="true">{{ initialsOf(person.name) }}</span>
+      <div class="tile-text"><h2>{{ person.name }}{{ person.isYou ? ' (you)' : '' }}</h2><span class="code">{{ person.role }}</span></div>
+      <ul class="facts">
+        <li><i class="fa-solid fa-envelope" aria-hidden="true"></i><a class="fact-link" [href]="'mailto:' + person.email">{{ person.email }}</a></li>
+        <li *ngIf="person.mobileNo"><i class="fa-solid fa-phone" aria-hidden="true"></i><a class="fact-link" [href]="'tel:+91' + person.mobileNo">{{ mobileText(person.mobileNo) }}</a></li>
+        <li *ngIf="person.department"><i class="fa-solid fa-building" aria-hidden="true"></i><span>{{ person.department }}</span></li>
+        <li><i class="fa-solid fa-clock" aria-hidden="true"></i><span>{{ person.lastLoginOn ? 'Last signed in ' + (person.lastLoginOn | date: 'd MMM y, h:mm a') : 'Never signed in' }}</span></li>
+      </ul>
+      <div class="tile-foot">
+        <span class="foot-left"><app-status [status]="!person.isActive ? 'Inactive' : person.hasSignedIn ? 'Active' : 'Not signed in yet'"></app-status></span>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: person }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Staff">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Department</th><th scope="col">Email</th><th scope="col">Mobile</th><th scope="col">Last signed in</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let person of items; trackBy: trackById">
+            <td><strong>{{ person.name }}{{ person.isYou ? ' (you)' : '' }}</strong></td>
+            <td>{{ person.role }}</td>
+            <td>{{ person.department || '–' }}</td>
+            <td><a *ngIf="person.email" class="fact-link" [href]="'mailto:' + person.email">{{ person.email }}</a><ng-container *ngIf="!person.email">–</ng-container></td>
+            <td><a *ngIf="person.mobileNo" class="fact-link text-nowrap" [href]="'tel:+91' + person.mobileNo">{{ mobileText(person.mobileNo) }}</a><ng-container *ngIf="!person.mobileNo">–</ng-container></td>
+            <td class="text-nowrap">{{ person.lastLoginOn ? (person.lastLoginOn | date: 'd MMM y, h:mm a') : 'Never' }}</td>
+            <td><app-status [status]="!person.isActive ? 'Inactive' : person.hasSignedIn ? 'Active' : 'Not signed in yet'"></app-status></td>
+            <td><ng-container *ngTemplateOutlet="actions; context: { $implicit: person }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+<app-dialog *ngIf="formOpen" [title]="editing ? 'Edit staff' : 'Add staff'" [subtitle]="editing ? editing.name : 'They set their own password with Forgot password on the login page.'" icon="fa-solid fa-user-gear" [wide]="true" [busy]="saving" (closed)="closeForm()">
+  <form id="staff-form" class="row g-3" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+    <app-field class="col-md-6" label="First name" for="staff-first" [needed]="true" [error]="errorFor('firstName')"><input id="staff-first" type="text" class="form-control lims-input" formControlName="firstName" aria-required="true" aria-describedby="staff-first-error" [attr.aria-invalid]="!!errorFor('firstName')"></app-field>
+    <app-field class="col-md-6" label="Last name" for="staff-last" [needed]="true" [error]="errorFor('lastName')"><input id="staff-last" type="text" class="form-control lims-input" formControlName="lastName" aria-required="true" aria-describedby="staff-last-error" [attr.aria-invalid]="!!errorFor('lastName')"></app-field>
+    <app-field class="col-md-6" label="Email" for="staff-email" [needed]="true" [error]="errorFor('email')">
+      <input id="staff-email" type="text" inputmode="email" class="form-control lims-input" placeholder="name@example.com" formControlName="email" aria-required="true" aria-describedby="staff-email-error staff-email-hint" [attr.aria-invalid]="!!errorFor('email')">
+      <p id="staff-email-hint" class="hint">{{ editing?.hasSignedIn ? 'They sign in with it, so it stays the same.' : 'They sign in with it.' }}</p>
+    </app-field>
+    <app-field class="col-md-6" label="Mobile number" for="staff-mobile" [optional]="true" [error]="errorFor('mobileNo')"><input id="staff-mobile" type="tel" class="form-control lims-input" placeholder="98765 43210" formControlName="mobileNo" aria-describedby="staff-mobile-error" [attr.aria-invalid]="!!errorFor('mobileNo')"></app-field>
+    <app-field class="col-md-4" label="Role" for="staff-role"><select id="staff-role" class="form-select lims-select w-100" formControlName="role"><option *ngFor="let name of roles" [value]="name">{{ name }}</option></select></app-field>
+    <app-field class="col-md-4" label="Department" for="staff-department" [optional]="true" [error]="errorFor('department')">
+      <input id="staff-department" type="text" list="staff-departments" class="form-control lims-input" formControlName="department" aria-describedby="staff-department-error">
+      <datalist id="staff-departments"><option *ngFor="let name of departments" [value]="name"></option></datalist>
+    </app-field>
+    <app-field class="col-md-4" label="Status" for="staff-status"><select id="staff-status" class="form-select lims-select w-100" formControlName="isActive"><option [ngValue]="true">Active</option><option [ngValue]="false">Inactive (can't sign in)</option></select></app-field>
+    <p *ngIf="editing?.isYou" class="note-box col-12">You can't change your own role or status. Another owner can.</p>
+  </form>
+  <button footer type="button" class="btn btn-lims-outline" [disabled]="saving" (click)="closeForm()">Cancel</button>
+  <button footer type="submit" form="staff-form" class="btn btn-lims-primary" [disabled]="saving">{{ saving ? 'Saving…' : 'Save staff' }}</button>
+</app-dialog>

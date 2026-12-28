@@ -1,0 +1,70 @@
+<div class="navbar-header fixed-top">
+  <div class="row align-items-center justify-content-between row-gap-2">
+    <div class="col-auto">
+      <div class="d-flex flex-wrap align-items-center gap-3">
+        <button type="button" class="sidebar-toggle" [class.active]="collapsed" (click)="toggleSidebar.emit()"
+          aria-label="Collapse sidebar">
+          <iconify-icon icon="heroicons:bars-3-solid" class="icon text-2xl non-active"></iconify-icon>
+          <iconify-icon icon="iconoir:arrow-right" class="icon text-2xl active"></iconify-icon>
+        </button>
+        <button type="button" class="sidebar-mobile-toggle" (click)="toggleSidebar.emit()" aria-label="Open menu">
+          <iconify-icon icon="heroicons:bars-3-solid" class="icon"></iconify-icon>
+        </button>
+        <span class="lims-header-title d-none d-sm-inline">LabFlow Laboratory Management</span>
+      </div>
+    </div>
+
+    <div class="col-auto">
+      <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
+        <a *ngIf="canOpen('/bookings/list')" routerLink="/bookings/list" [queryParams]="{ action: 'new' }" class="btn btn-lims-primary d-none d-md-inline-flex align-items-center gap-2">
+          <i class="fa-solid fa-plus"></i>
+          <span>New Booking</span>
+        </a>
+
+        <button type="button" data-theme-toggle [attr.aria-label]="theme" (click)="toggleTheme.emit()"
+          class="w-40-px h-40-px bg-neutral-200 rounded-circle d-flex justify-content-center align-items-center"
+          [title]="theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"></button>
+
+        <div class="border-start ps-3 position-relative" style="border-color: var(--lims-border) !important;">
+          <div class="d-flex align-items-center gap-2 cursor-pointer" (click)="toggleProfile($event)"
+            [attr.aria-expanded]="profileOpen">
+            <div class="empimg-borderblue grid cursor-pointer">
+              <img src="assets/images/users/mailuser.webp" width="100%" class="status-img blue-effect" alt="Profile">
+            </div>
+            <div class="d-none d-sm-block lh-sm">
+              <p class="mb-0 fw-semibold user-name" style="font-size: 0.84rem; color: var(--lims-text);" [title]="user?.fullName ?? ''">{{ user?.fullName }}</p>
+              <small style="color: var(--lims-text-muted); font-size: 0.72rem;">{{ activeRoleLabel }}</small>
+            </div>
+          </div>
+          <div class="dropdown-menu pb-2" id="userProfileDropdownMenu" [class.show]="profileOpen"
+            (click)="$event.stopPropagation()">
+            <div class="users d-flex align-items-center p-3 border-bottom" style="border-color: var(--lims-border) !important;">
+              <div class="empimg-borderblue grid cursor-pointer">
+                <img src="assets/images/users/mailuser.webp" width="100%" class="status-img blue-effect" alt="Profile">
+              </div>
+              <div class="ms-3 user-details">
+                <p class="mb-0 fw-semibold" style="color: var(--lims-text);">{{ user?.fullName }}</p>
+                <small style="color: var(--lims-text-muted);">{{ activeRoleLabel }}</small>
+                <small *ngIf="user?.companyName" style="color: var(--lims-text-muted);">{{ user?.companyName }}</small>
+              </div>
+            </div>
+            <div class="pt-1 d-flex flex-column text-start">
+              <a *ngIf="canOpen('/settings/profile')" class="dropdown-item py-2 px-3" routerLink="/settings/profile" (click)="profileOpen = false">
+                <i class="fa-solid fa-building me-2"></i> Laboratory Profile
+              </a>
+              <a *ngIf="canOpen('/settings/general')" class="dropdown-item py-2 px-3" routerLink="/settings/general" (click)="profileOpen = false">
+                <i class="fa-solid fa-gear me-2"></i> General Settings
+              </a>
+              <a *ngIf="canOpen('/settings/audit-logs')" class="dropdown-item py-2 px-3" routerLink="/settings/audit-logs" (click)="profileOpen = false">
+                <i class="fa-solid fa-shield-cat me-2"></i> Audit Logs
+              </a>
+              <button type="button" class="dropdown-item logout py-2 px-3" [disabled]="loggingOut" (click)="logout()">
+                <i class="fa-solid fa-right-from-bracket me-2" aria-hidden="true"></i> {{ loggingOut ? 'Logging out…' : 'Logout' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

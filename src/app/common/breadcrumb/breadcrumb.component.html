@@ -1,0 +1,16 @@
+<div class="lims-breadcrumb">
+  <div>
+    <h1>{{ title }}</h1>
+    <div class="lims-breadcrumb-trail">
+      <a routerLink="/dashboard" class="text-decoration-none" style="color: var(--lims-primary);">Home</a>
+      <i class="fa-solid fa-chevron-right" style="font-size: 0.65rem;"></i>
+      <span *ngIf="section">{{ section }}</span>
+      <i *ngIf="section" class="fa-solid fa-chevron-right" style="font-size: 0.65rem;"></i>
+      <span>{{ title }}</span>
+    </div>
+    <p *ngIf="subtitle" class="lims-card-subtitle mt-1">{{ subtitle }}</p>
+  </div>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <ng-content></ng-content>
+  </div>
+</div>

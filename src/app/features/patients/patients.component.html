@@ -1,0 +1,202 @@
+<div [attr.inert]="formOpen ? '' : null">
+  <app-breadcrumb title="Patients" section="Patient Management" subtitle="Everyone registered at your lab, newest first.">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary d-inline-flex align-items-center gap-2" (click)="openForm()">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> Add patient
+    </button>
+  </app-breadcrumb>
+
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search name, mobile or patient ID" maxlength="100"
+      aria-label="Search patients" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <select class="form-select lims-select" aria-label="Status" [(ngModel)]="statusFilter" (ngModelChange)="filtersChanged()">
+      <option value="">All statuses</option>
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+    </select>
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && !loadFailed && items.length">
+        {{ total | number }} {{ total === 1 ? 'patient' : 'patients' }}{{ narrowed ? ' found' : '' }}
+      </ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+
+  <app-list-state nouns="patients" icon="fa-solid fa-hospital-user" [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length"
+    [emptyText]="canManage ? 'Register the first person who comes in for a test.' : 'Your lab owner or reception can add them.'" (retry)="load()" (clear)="clearFilters()">
+    <button *ngIf="canManage" type="button" class="btn btn-lims-primary" (click)="openForm()">Add patient</button>
+  </app-list-state>
+
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-patient>
+    <span class="actions" *ngIf="canManage">
+      <button type="button" title="Edit" [attr.aria-label]="'Edit ' + patient.name + ', ' + patient.code" (click)="openForm(patient)">
+        <i class="fa-solid fa-pen" aria-hidden="true"></i>
+      </button>
+      <button *ngIf="canDelete" type="button" class="delete" title="Delete" [attr.aria-label]="'Delete ' + patient.name + ', ' + patient.code" (click)="askDelete(patient)">
+        <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+      </button>
+    </span>
+  </ng-template>
+  <ul class="tiles" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let patient of items; trackBy: trackById" [class.is-inactive]="!patient.isActive">
+      <span class="tile-icon is-initials" [style.background-color]="colorFor(patient.code)" aria-hidden="true">{{ initialsOf(patient.name) }}</span>
+      <div class="tile-text">
+        <h2>{{ patient.name }}</h2>
+        <span class="code">{{ patient.code }} · {{ patient.gender }}, {{ ageText(patient) }}</span>
+      </div>
+      <ul class="facts">
+        <li><i class="fa-solid fa-phone" aria-hidden="true"></i><a class="fact-link" [href]="'tel:+91' + patient.mobileNo">{{ mobileText(patient.mobileNo) }}</a></li>
+        <li *ngIf="patient.email"><i class="fa-solid fa-envelope" aria-hidden="true"></i><a class="fact-link" [href]="'mailto:' + patient.email">{{ patient.email }}</a></li>
+        <li *ngIf="patient.bloodGroup"><i class="fa-solid fa-droplet" aria-hidden="true"></i><span>Blood group {{ patient.bloodGroup }}</span></li>
+        <li *ngIf="patient.allergies"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span class="clamp" [title]="patient.allergies">Allergies: {{ patient.allergies }}</span></li>
+        <li *ngIf="patient.medicalHistory"><i class="fa-solid fa-notes-medical" aria-hidden="true"></i><span class="clamp" [title]="patient.medicalHistory">History: {{ patient.medicalHistory }}</span></li>
+        <li *ngIf="patient.emergencyContact"><i class="fa-solid fa-phone-volume" aria-hidden="true"></i><span>Emergency: {{ patient.emergencyContact }}</span></li>
+        <li *ngIf="patient.address"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span class="clamp" [title]="patient.address">{{ patient.address }}</span></li>
+        <li><i class="fa-solid fa-calendar-check" aria-hidden="true"></i><span>Registered {{ patient.registeredOn | date: 'd MMM y' }}</span></li>
+      </ul>
+      <div class="tile-foot">
+        <span class="lims-badge" [ngClass]="patient.isActive ? 'lims-tone-success' : 'inactive'">{{ patient.isActive ? 'Active' : 'Inactive' }}</span>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: patient }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Patients">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Patient</th><th scope="col">Patient ID</th><th scope="col">Gender, age</th><th scope="col">Mobile</th><th scope="col">Email</th><th scope="col">Blood group</th><th scope="col">Address</th><th scope="col">Registered</th><th scope="col">Status</th><th scope="col" *ngIf="canManage">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let patient of items; trackBy: trackById">
+            <td><strong>{{ patient.name }}</strong><small *ngIf="patient.allergies">Allergies: {{ patient.allergies }}</small></td>
+            <td class="text-nowrap">{{ patient.code }}</td>
+            <td class="text-nowrap">{{ patient.gender }}, {{ ageText(patient) }}</td>
+            <td><a class="fact-link text-nowrap" [href]="'tel:+91' + patient.mobileNo">{{ mobileText(patient.mobileNo) }}</a></td>
+            <td><a *ngIf="patient.email" class="fact-link" [href]="'mailto:' + patient.email">{{ patient.email }}</a><ng-container *ngIf="!patient.email">–</ng-container></td>
+            <td>{{ patient.bloodGroup || '–' }}</td>
+            <td><span class="clamp" [title]="patient.address ?? ''">{{ patient.address || '–' }}</span></td>
+            <td class="text-nowrap">{{ patient.registeredOn | date: 'd MMM y' }}</td>
+            <td><app-status [status]="patient.isActive ? 'Active' : 'Inactive'"></app-status></td>
+            <td *ngIf="canManage"><ng-container *ngTemplateOutlet="actions; context: { $implicit: patient }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+
+<div class="lims-overlay-backdrop" *ngIf="formOpen" (click)="onBackdrop()"></div>
+<div class="lims-modal-shell" *ngIf="formOpen">
+  <div class="lims-modal-dialog form-box is-wide" role="dialog" aria-modal="true" aria-labelledby="patient-form-title">
+    <div class="lims-drawer-header">
+      <div class="lims-drawer-header-left">
+        <span class="lims-drawer-icon"><i class="fa-solid fa-hospital-user" aria-hidden="true"></i></span>
+        <div class="lims-drawer-header-text">
+          <h2 id="patient-form-title" class="lims-drawer-title">{{ editing ? 'Edit patient' : 'Add patient' }}</h2>
+          <p class="lims-drawer-subtitle">{{ editing ? editing.code + ' · ' + editing.name : 'A patient ID is given when you save.' }}</p>
+        </div>
+      </div>
+      <button type="button" class="lims-drawer-close" (click)="closeForm()" aria-label="Close">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="lims-drawer-body">
+      <form id="patient-form" class="row g-3" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+        <div class="col-md-6">
+          <label class="lims-form-label" for="patient-first">First name <span class="needed" aria-hidden="true">*</span></label>
+          <input #firstField id="patient-first" type="text" class="form-control lims-input" placeholder="Meera" formControlName="firstName"
+            aria-required="true" aria-describedby="patient-first-error" [attr.aria-invalid]="!!errorFor('firstName')">
+          <span id="patient-first-error" class="lims-form-error" aria-live="polite">{{ errorFor('firstName') }}</span>
+        </div>
+        <div class="col-md-6">
+          <label class="lims-form-label" for="patient-last">Last name (optional)</label>
+          <input id="patient-last" type="text" class="form-control lims-input" placeholder="Rao" formControlName="lastName"
+            aria-describedby="patient-last-error" [attr.aria-invalid]="!!errorFor('lastName')">
+          <span id="patient-last-error" class="lims-form-error" aria-live="polite">{{ errorFor('lastName') }}</span>
+        </div>
+        <div class="col-md-6">
+          <label class="lims-form-label" for="patient-mobile">Mobile number <span class="needed" aria-hidden="true">*</span></label>
+          <input id="patient-mobile" type="tel" class="form-control lims-input" placeholder="98765 43210" formControlName="mobileNo"
+            aria-required="true" aria-describedby="patient-mobile-error" [attr.aria-invalid]="!!errorFor('mobileNo')">
+          <span id="patient-mobile-error" class="lims-form-error" aria-live="polite">{{ errorFor('mobileNo') }}</span>
+        </div>
+        <div class="col-md-6">
+          <label class="lims-form-label" for="patient-gender">Gender <span class="needed" aria-hidden="true">*</span></label>
+          <select id="patient-gender" class="form-select lims-select w-100" formControlName="gender"
+            aria-required="true" aria-describedby="patient-gender-error" [attr.aria-invalid]="!!errorFor('gender')">
+            <option value="" disabled>Select</option>
+            <option *ngFor="let gender of genders" [value]="gender">{{ gender }}</option>
+          </select>
+          <span id="patient-gender-error" class="lims-form-error" aria-live="polite">{{ errorFor('gender') }}</span>
+        </div>
+        <div class="col-md-6">
+          <label class="lims-form-label" for="patient-born">Date of birth <span class="needed" aria-hidden="true">*</span></label>
+          <input id="patient-born" type="date" class="form-control lims-input" formControlName="dateOfBirth" [max]="today"
+            aria-describedby="patient-born-error patient-age-hint" [attr.aria-invalid]="!!errorFor('dateOfBirth')">
+          <span id="patient-born-error" class="lims-form-error" aria-live="polite">{{ errorFor('dateOfBirth') }}</span>
+        </div>
+        <div class="col-md-6">
+          <label class="lims-form-label" for="patient-age">or age in years</label>
+          <input id="patient-age" type="text" inputmode="numeric" class="form-control lims-input" placeholder="45" formControlName="age"
+            aria-describedby="patient-age-error patient-age-hint" [attr.aria-invalid]="!!errorFor('age')">
+          <span id="patient-age-error" class="lims-form-error" aria-live="polite">{{ errorFor('age') }}</span>
+        </div>
+        <p id="patient-age-hint" class="col-12 hint">Use the age when the date isn't known. For a baby under one year, enter the date.</p>
+        <div class="col-md-6">
+          <label class="lims-form-label" for="patient-email">Email (optional)</label>
+          <input id="patient-email" type="text" inputmode="email" class="form-control lims-input" placeholder="name@example.com" formControlName="email"
+            aria-describedby="patient-email-error" [attr.aria-invalid]="!!errorFor('email')">
+          <span id="patient-email-error" class="lims-form-error" aria-live="polite">{{ errorFor('email') }}</span>
+        </div>
+        <div class="col-md-3">
+          <label class="lims-form-label" for="patient-blood">Blood group</label>
+          <select id="patient-blood" class="form-select lims-select w-100" formControlName="bloodGroup">
+            <option value="">Not known</option>
+            <option *ngFor="let group of bloodGroups" [value]="group">{{ group }}</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="lims-form-label" for="patient-status">Status</label>
+          <select id="patient-status" class="form-select lims-select w-100" formControlName="isActive">
+            <option [ngValue]="true">Active</option>
+            <option [ngValue]="false">Inactive</option>
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="lims-form-label" for="patient-emergency">Emergency contact (optional)</label>
+          <input id="patient-emergency" type="text" class="form-control lims-input" placeholder="Name and number" formControlName="emergencyContact"
+            aria-describedby="patient-emergency-error" [attr.aria-invalid]="!!errorFor('emergencyContact')">
+          <span id="patient-emergency-error" class="lims-form-error" aria-live="polite">{{ errorFor('emergencyContact') }}</span>
+        </div>
+        <div class="col-12">
+          <label class="lims-form-label" for="patient-address">Address (optional)</label>
+          <textarea id="patient-address" rows="2" class="form-control lims-input" placeholder="Home address" formControlName="address"
+            aria-describedby="patient-address-error" [attr.aria-invalid]="!!errorFor('address')"></textarea>
+          <span id="patient-address-error" class="lims-form-error" aria-live="polite">{{ errorFor('address') }}</span>
+        </div>
+        <div class="col-md-6">
+          <label class="lims-form-label" for="patient-allergies">Allergies (optional)</label>
+          <textarea id="patient-allergies" rows="2" class="form-control lims-input" placeholder="Medicines or foods" formControlName="allergies"
+            aria-describedby="patient-allergies-error" [attr.aria-invalid]="!!errorFor('allergies')"></textarea>
+          <span id="patient-allergies-error" class="lims-form-error" aria-live="polite">{{ errorFor('allergies') }}</span>
+        </div>
+        <div class="col-md-6">
+          <label class="lims-form-label" for="patient-history">Medical history (optional)</label>
+          <textarea id="patient-history" rows="2" class="form-control lims-input" placeholder="Diabetes, surgeries, long illnesses" formControlName="medicalHistory"
+            aria-describedby="patient-history-error" [attr.aria-invalid]="!!errorFor('medicalHistory')"></textarea>
+          <span id="patient-history-error" class="lims-form-error" aria-live="polite">{{ errorFor('medicalHistory') }}</span>
+        </div>
+      </form>
+    </div>
+
+    <div class="lims-drawer-footer">
+      <button type="button" class="btn btn-lims-outline" [disabled]="saving" (click)="closeForm()">Cancel</button>
+      <button type="submit" form="patient-form" class="btn btn-lims-primary" [disabled]="saving">{{ saving ? 'Saving…' : 'Save patient' }}</button>
+    </div>
+  </div>
+</div>
+
+<app-confirm-dialog *ngIf="deleting" [title]="'Delete ' + deleting.name + ' (' + deleting.code + ')?'" [busy]="deleteBusy"
+  message="The patient will be removed from the list for everyone in your lab. If they just don't come any more, set them to Inactive instead."
+  confirmLabel="Delete patient" (confirmed)="confirmDelete()" (cancelled)="deleting = null"></app-confirm-dialog>

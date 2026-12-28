@@ -1,0 +1,72 @@
+<div [attr.inert]="dialog ? '' : null">
+  <app-breadcrumb [title]="onlyDue ? 'Outstanding Payments' : 'Invoices'" section="Billing Management"
+    [subtitle]="onlyDue ? 'Invoices with money still to be collected.' : 'Every booking has its invoice, newest first.'"></app-breadcrumb>
+
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search invoice, patient or mobile" maxlength="100"
+      aria-label="Search invoices" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <label class="date-label">From <input type="date" class="form-control lims-input" [(ngModel)]="from" (ngModelChange)="filtersChanged()"></label>
+    <label class="date-label">To <input type="date" class="form-control lims-input" [(ngModel)]="to" (ngModelChange)="filtersChanged()"></label>
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} {{ total === 1 ? 'invoice' : 'invoices' }}{{ narrowed ? ' found' : '' }}</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+
+  <app-list-state [nouns]="onlyDue ? 'outstanding payments' : 'invoices'" icon="fa-solid fa-receipt" [loading]="loading" [failed]="loadFailed"
+    [narrowed]="narrowed" [count]="items.length" [emptyTitle]="onlyDue ? 'Nothing is due' : ''"
+    [emptyText]="onlyDue ? 'Every invoice has been paid in full.' : 'An invoice is made by itself with every booking.'"
+    (retry)="load()" (clear)="clearFilters()"></app-list-state>
+
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-booking>
+    <span class="actions">
+      <button *ngIf="booking.balance" type="button" title="Take a payment" [attr.aria-label]="'Take a payment for ' + booking.invoiceCode" (click)="open('payment', booking)"><i class="fa-solid fa-credit-card" aria-hidden="true"></i></button>
+      <button type="button" title="View and print" [attr.aria-label]="'View ' + booking.invoiceCode" (click)="open('invoice', booking)"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
+    </span>
+  </ng-template>
+  <ul class="tiles is-roomy" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let booking of items; trackBy: trackById" [class.is-inactive]="booking.status === 'Cancelled'">
+      <span class="tile-icon" [style.background-color]="colorFor(booking.patient.code)"><i class="fa-solid fa-receipt" aria-hidden="true"></i></span>
+      <div class="tile-text">
+        <h2>{{ booking.patient.name }}</h2>
+        <span class="code">{{ booking.invoiceCode }} · {{ booking.bookingDate | date: 'd MMM y' }}</span>
+      </div>
+      <ul class="facts">
+        <li><i class="fa-solid fa-phone" aria-hidden="true"></i><a class="fact-link" [href]="'tel:+91' + booking.patient.mobileNo">{{ mobileText(booking.patient.mobileNo) }}</a></li>
+        <li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>{{ rupees(booking.paidAmount) }} paid</span></li>
+        <li *ngIf="booking.balance" class="critical"><i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i><span>{{ rupees(booking.balance) }} still due</span></li>
+        <li *ngIf="booking.refundable"><i class="fa-solid fa-money-bill-transfer" aria-hidden="true"></i><span>{{ rupees(booking.refundable) }} can be refunded</span></li>
+      </ul>
+      <div class="tile-foot">
+        <span class="foot-left"><span class="price">{{ rupees(booking.netAmount) }}</span><app-status [status]="payStatus(booking)"></app-status></span>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: booking }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Invoices">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Invoice</th><th scope="col">Date</th><th scope="col">Patient</th><th scope="col">Mobile</th><th scope="col" class="num">Amount</th><th scope="col" class="num">Paid</th><th scope="col" class="num">Due</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let booking of items; trackBy: trackById">
+            <td class="text-nowrap"><strong>{{ booking.invoiceCode }}</strong></td>
+            <td class="text-nowrap">{{ booking.bookingDate | date: 'd MMM y' }}</td>
+            <td>{{ booking.patient.name }}</td>
+            <td><a class="fact-link text-nowrap" [href]="'tel:+91' + booking.patient.mobileNo">{{ mobileText(booking.patient.mobileNo) }}</a></td>
+            <td class="num"><strong>{{ rupees(booking.netAmount) }}</strong></td>
+            <td class="num">{{ rupees(booking.paidAmount) }}<small *ngIf="booking.refundable">{{ rupees(booking.refundable) }} can be refunded</small></td>
+            <td class="num"><span [class.due]="booking.balance">{{ rupees(booking.balance) }}</span></td>
+            <td><app-status [status]="payStatus(booking)"></app-status></td>
+            <td><ng-container *ngTemplateOutlet="actions; context: { $implicit: booking }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+
+<app-payment-dialog *ngIf="dialog === 'payment' && current" [booking]="current" (closed)="close()" (saved)="done($event)"></app-payment-dialog>
+<app-invoice-dialog *ngIf="dialog === 'invoice' && current" [bookingId]="current.id" (closed)="close()"></app-invoice-dialog>

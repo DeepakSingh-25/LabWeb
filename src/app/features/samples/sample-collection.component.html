@@ -1,0 +1,99 @@
+<div [attr.inert]="dialog ? '' : null">
+  <app-breadcrumb title="Sample Collection" section="Sample Management" subtitle="Bookings whose samples still have to be taken."></app-breadcrumb>
+  <div class="toolbar">
+    <input type="search" class="form-control lims-input" placeholder="Search booking, patient or mobile" maxlength="100"
+      aria-label="Search bookings" [(ngModel)]="searchTerm" (ngModelChange)="filtersChanged()">
+    <span class="count" role="status">
+      <ng-container *ngIf="!loading && items.length">{{ total | number }} waiting</ng-container>
+      <ng-container *ngIf="loading && items.length">Loading…</ng-container>
+    </span>
+    <app-view-switch></app-view-switch>
+  </div>
+  <app-list-state nouns="samples to collect" icon="fa-solid fa-vial" emptyTitle="No samples to collect" emptyText="A new booking shows here until its samples are taken."
+    [loading]="loading" [failed]="loadFailed" [narrowed]="narrowed" [count]="items.length" (retry)="load()" (clear)="clearFilters()"></app-list-state>
+
+  <ng-template #badges let-waiting>
+    <span class="foot-left"><span class="lims-badge" [ngClass]="waiting.isHomeCollection ? 'lims-tone-info' : 'lims-tone-primary'">{{ waiting.isHomeCollection ? 'Home visit' : 'At the lab' }}</span></span>
+  </ng-template>
+  <!-- The same buttons on a card and in a row -->
+  <ng-template #actions let-waiting>
+    <span class="main-actions"><button type="button" class="btn btn-lims-primary" [attr.aria-label]="'Collect samples of ' + waiting.patient.name" (click)="collect(waiting)">Collect</button></span>
+  </ng-template>
+  <ul class="tiles is-roomy" *ngIf="items.length && !layout.isList()">
+    <li class="tile" *ngFor="let waiting of items; trackBy: trackById">
+      <span class="tile-icon is-initials" [style.background-color]="colorFor(waiting.patient.code)" aria-hidden="true">{{ initialsOf(waiting.patient.name) }}</span>
+      <div class="tile-text">
+        <h2>{{ waiting.patient.name }}</h2>
+        <span class="code">{{ waiting.bookingCode }} · {{ facts(waiting.patient) }}</span>
+      </div>
+      <ul class="facts">
+        <li><i class="fa-solid fa-flask" aria-hidden="true"></i><span class="clamp" [title]="names(waiting)">{{ names(waiting) }}</span></li>
+        <li><i class="fa-solid fa-vial" aria-hidden="true"></i><span>{{ tubes(waiting) }}</span></li>
+        <li><i class="fa-solid fa-calendar-day" aria-hidden="true"></i><span>{{ waiting.bookingDate | date: 'd MMM y' }}</span></li>
+        <li><i class="fa-solid fa-phone" aria-hidden="true"></i><a class="fact-link" [href]="'tel:+91' + waiting.patient.mobileNo">{{ mobileText(waiting.patient.mobileNo) }}</a></li>
+      </ul>
+      <div class="tile-foot">
+        <ng-container *ngTemplateOutlet="badges; context: { $implicit: waiting }"></ng-container>
+        <ng-container *ngTemplateOutlet="actions; context: { $implicit: waiting }"></ng-container>
+      </div>
+    </li>
+  </ul>
+  <div class="lims-card table-card" *ngIf="items.length && layout.isList()">
+    <div class="lims-table-wrap" tabindex="0" role="region" aria-label="Bookings waiting for a sample">
+      <table class="lims-table is-list">
+        <thead><tr><th scope="col">Booking</th><th scope="col">Patient</th><th scope="col">Mobile</th><th scope="col">Tests</th><th scope="col">Tubes</th><th scope="col">Where</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let waiting of items; trackBy: trackById">
+            <td class="text-nowrap"><strong>{{ waiting.bookingCode }}</strong><small>{{ waiting.bookingDate | date: 'd MMM y' }}</small></td>
+            <td>{{ waiting.patient.name }}<small>{{ facts(waiting.patient) }}</small></td>
+            <td><a class="fact-link text-nowrap" [href]="'tel:+91' + waiting.patient.mobileNo">{{ mobileText(waiting.patient.mobileNo) }}</a></td>
+            <td><span class="clamp" [title]="names(waiting) ?? ''">{{ names(waiting) || '–' }}</span></td>
+            <td>{{ tubes(waiting) }}</td>
+            <td><ng-container *ngTemplateOutlet="badges; context: { $implicit: waiting }"></ng-container></td>
+            <td><ng-container *ngTemplateOutlet="actions; context: { $implicit: waiting }"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <app-list-pager [list]="this"></app-list-pager>
+</div>
+
+<app-dialog *ngIf="dialog === 'collect' && current" title="Collect samples" [subtitle]="current.patient.name + ' · ' + current.bookingCode" icon="fa-solid fa-vial" [busy]="busy" (closed)="close()">
+  <form id="collect-form" class="row g-3" (ngSubmit)="save()" autocomplete="off">
+    <div class="col-12" role="group" aria-labelledby="collect-tests">
+      <span id="collect-tests" class="lims-form-label">Taken now for</span>
+      <ul class="picker-list">
+        <li *ngFor="let test of current.tests">
+          <label class="picker-row">
+            <input type="checkbox" [checked]="chosen.has(test.id)" (change)="toggle(test.id)">
+            <span>{{ test.testName }} <small>{{ test.sampleType }}{{ test.container ? ' · ' + test.container : '' }}</small></span>
+          </label>
+        </li>
+      </ul>
+      <p class="hint">Tests with the same sample type and container share one sample number.</p>
+    </div>
+    <div class="col-md-6">
+      <label class="lims-form-label" for="collect-time">Taken at</label>
+      <input id="collect-time" name="time" type="datetime-local" class="form-control lims-input" [(ngModel)]="collectedAt">
+    </div>
+    <div class="col-md-6">
+      <label class="lims-form-label" for="collect-by">Taken by</label>
+      <input id="collect-by" name="by" type="text" maxlength="100" class="form-control lims-input" [(ngModel)]="collectedBy">
+    </div>
+    <div class="col-md-6">
+      <label class="lims-form-label" for="collect-mode">Where</label>
+      <select id="collect-mode" name="mode" class="form-select lims-select w-100" [(ngModel)]="isHomeCollection">
+        <option [ngValue]="false">At the lab</option>
+        <option [ngValue]="true">Home visit</option>
+      </select>
+    </div>
+    <div class="col-md-6">
+      <label class="lims-form-label" for="collect-notes">Notes (optional)</label>
+      <input id="collect-notes" name="notes" type="text" maxlength="300" class="form-control lims-input" [(ngModel)]="notes">
+    </div>
+    <span class="lims-form-error col-12" role="alert">{{ problem }}</span>
+  </form>
+  <button footer type="button" class="btn btn-lims-outline" [disabled]="busy" (click)="close()">Cancel</button>
+  <button footer type="submit" form="collect-form" class="btn btn-lims-primary" [disabled]="busy">{{ busy ? 'Saving…' : 'Save collection' }}</button>
+</app-dialog>

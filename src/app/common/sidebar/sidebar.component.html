@@ -1,0 +1,62 @@
+<aside class="sidebar" [class.active]="collapsed" [class.sidebar-open]="mobileOpen"
+  [class.lab-hide-hover]="hideHoverFlyout" (mouseleave)="hideHoverFlyout = false">
+  <button type="button" class="sidebar-close-btn" (click)="closeAll()" aria-label="Close menu">
+    <i class="fa-solid fa-xmark"></i>
+  </button>
+
+  <div>
+    <a routerLink="/dashboard" class="sidebar-logo lab-logo">
+      <span class="lab-logo-badge"><i class="fa-solid fa-flask-vial"></i></span>
+      <span class="lab-logo-text text-tab">
+        <strong>LabFlow</strong>
+        <small>Medical LIMS</small>
+      </span>
+    </a>
+  </div>
+
+  <div class="sidebar-menu-area">
+    <ul class="sidebar-menu" id="sidebar-menu">
+      <ng-container *ngFor="let module of menu">
+        <li *ngIf="!module.children?.length" [ngClass]="'lab-mod-' + module.colorClass">
+          <a [routerLink]="module.route" class="gap-2" [ngClass]="module.colorClass" routerLinkActive="active-page"
+            [routerLinkActiveOptions]="{ exact: true }" (click)="closeAll()">
+            <i class="{{ module.icon }} lab-menu-icon"></i>
+            <span class="text-tab">{{ module.title }}</span>
+          </a>
+        </li>
+
+        <li class="dropend" *ngIf="module.children?.length" [ngClass]="'lab-mod-' + module.colorClass"
+          [class.lab-flyout-open]="openFlyout === module.title">
+          <a href="javascript:void(0)"
+            [class]="'dropdown-toggle justify-content-between ' + module.colorClass + (isModuleActive(module) ? ' active-page' : '')"
+            [attr.aria-expanded]="openFlyout === module.title" (click)="toggleFlyout(module.title)">
+            <div class="d-flex align-items-center gap-2">
+              <i class="{{ module.icon }} lab-menu-icon"></i>
+              <span class="text-tab">{{ module.title }}</span>
+            </div>
+            <div class="lab-arrow">
+              <span class="icon-right-arrow"></span>
+            </div>
+          </a>
+
+          <ul class="dropdown-menu" [class.d-block]="openFlyout === module.title">
+            <button type="button" class="sidebar-close-btn d-xl-none" (click)="openFlyout = null" aria-label="Close">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+            <h3>{{ module.title }}</h3>
+            <li *ngFor="let item of module.children">
+              <a [routerLink]="item.route" (click)="closeAll()"
+                routerLinkActive="lab-sub-active" [routerLinkActiveOptions]="exactMatch"
+                class="recruitment-link d-flex align-items-center justify-content-between gap-2 cursor-pointer">
+                <div class="d-flex align-items-center gap-2">
+                  <i class="{{ item.icon }} lab-sub-icon"></i>
+                  <p>{{ item.title }}</p>
+                </div>
+              </a>
+            </li>
+          </ul>
+        </li>
+      </ng-container>
+    </ul>
+  </div>
+</aside>
